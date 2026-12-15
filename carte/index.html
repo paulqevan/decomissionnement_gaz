@@ -23,8 +23,9 @@
     <div class="kpis" id="kpis"></div>
   </header>
 
-  <div class="barre" role="toolbar" aria-label="Réglages de la carte">
+  <div class="barre" role="toolbar" aria-label="Zone affichée">
     <div class="ligne">
+      <button class="btn discret" id="basculeVolet" type="button" aria-controls="voletCarte" aria-expanded="true"></button>
       <label class="champ"><span class="lbl">Territoire</span><select id="territoire"></select></label>
       <div class="ctl" id="ctlEchelle"><span class="lbl">Échelle</span>
         <div class="seg" id="segEchelle">
@@ -34,31 +35,41 @@
       </div>
       <div class="ctl push"><input id="search" list="communesList" placeholder="Chercher une commune…" aria-label="Chercher une commune"><datalist id="communesList"></datalist></div>
     </div>
-    <div class="onglets" id="segTheme" aria-label="Thème de la carte"></div>
-    <div class="ligne options" id="options">
-      <div class="seg" id="segMode"></div>
-      <div class="ctl" id="ctlSect"><span class="lbl">Secteur</span>
-        <div class="seg" id="segSect">
-          <button data-v="tot" aria-pressed="true">Tous</button>
-          <button data-v="R" aria-pressed="false"><i class="dot" style="background:var(--s-R)"></i>Résidentiel</button>
-          <button data-v="T" aria-pressed="false"><i class="dot" style="background:var(--s-T)"></i>Tertiaire</button>
-          <button data-v="I" aria-pressed="false"><i class="dot" style="background:var(--s-I)"></i>Industrie</button>
-        </div>
-      </div>
-      <div class="ctl" id="ctlYear" hidden><label for="year" class="lbl">Année</label><input id="year" type="range" min="2019" max="2025" step="1" value="2025"><output id="yearOut" class="num">2025</output></div>
-      <div class="ctl" id="ctlFiltre" hidden></div>
-    </div>
   </div>
 
-  <p class="lecture" id="lecture"></p>
-
-  <div class="main">
+  <div class="main" id="main">
+    <nav class="volet-carte" id="voletCarte" aria-label="Thèmes et couches de la carte">
+      <h2>Thèmes</h2>
+      <p class="note">Un thème à la fois : il colore les communes.</p>
+      <div class="themes" id="segTheme"></div>
+      <div class="options" id="options">
+        <div class="choix" id="segMode" role="group" aria-label="Indicateur affiché"></div>
+        <div class="ctl" id="ctlSect"><span class="lbl">Secteur</span>
+          <div class="seg" id="segSect" role="group" aria-label="Secteur">
+            <button data-v="tot" aria-pressed="true">Tous</button>
+            <button data-v="R" aria-pressed="false"><i class="dot" style="background:var(--s-R)"></i>Résidentiel</button>
+            <button data-v="T" aria-pressed="false"><i class="dot" style="background:var(--s-T)"></i>Tertiaire</button>
+            <button data-v="I" aria-pressed="false"><i class="dot" style="background:var(--s-I)"></i>Industrie</button>
+          </div>
+        </div>
+        <div class="ctl" id="ctlYear" hidden><label for="year" class="lbl">Année</label><input id="year" type="range" min="2019" max="2025" step="1" value="2025"><output id="yearOut" class="num">2025</output></div>
+        <div class="ctl" id="ctlFiltre" hidden></div>
+      </div>
+      <h2>Couches</h2>
+      <p class="note">À superposer librement. Chaque thème coche les plus utiles.</p>
+      <div class="couches" id="listeCalques"></div>
+      <button class="btn" id="voirCarte" type="button">Voir la carte</button>
+    </nav>
     <div class="mapcol">
+      <div class="titre-carte">
+        <div class="eyebrow" id="filAriane"></div>
+        <h2 id="titreCarte"></h2>
+        <p class="lecture" id="lecture"></p>
+      </div>
       <div class="mapbox" id="mapbox">
         <svg id="map" role="img" aria-label="Carte des communes"></svg>
         <canvas id="netCanvas"></canvas>
         <svg id="mapTop" aria-hidden="true"></svg>
-        <details class="calques" id="calques"><summary>Couches</summary><div id="listeCalques"></div></details>
         <div class="zoombtns"><button id="zin" aria-label="Zoomer">+</button><button id="zout" aria-label="Dézoomer">−</button><button id="zreset" aria-label="Vue d'ensemble">⤢</button></div>
         <div class="tip" id="tip" hidden></div>
       </div>

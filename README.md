@@ -102,11 +102,21 @@ Le total TEA est à périmètre constant, comme celui de l'Alsace.
 
 ## Organisation de l'interface
 
-- **Thèmes** (`THEMES` dans `carte/app.js`) : ils regroupent les indicateurs et règlent les couches
-  affichées par défaut, pour ne pas tout superposer. La légende des couches est dans le menu Couches.
-- **Panneau** : l'essentiel d'une commune ou d'un territoire.
+La page se lit de gauche à droite, comme dans QGIS : volet des thèmes et des couches, carte, commune.
+
+- **Barre du haut** : ce qui délimite la zone (territoire, échelle, recherche d'une commune). Son
+  premier bouton masque le volet de gauche pour agrandir la carte.
+- **Volet de gauche, Thèmes** (`THEMES` dans `carte/app.js`) : chaque thème pose une question
+  (`question`) ; le thème actif se déplie sur ses indicateurs et sur leurs réglages (secteur, année,
+  filtre, critères de la grille). Un seul indicateur colore la carte à la fois.
+- **Volet de gauche, Couches** (`COUCHES`) : elles se superposent librement. Chaque thème coche les plus
+  utiles. La légende d'une couche apparaît sous sa case quand elle est affichée.
+- **Carte** : son titre, la phrase de lecture au-dessus, la légende des couleurs en dessous.
+- **Panneau de droite** : l'essentiel d'une commune ou d'un territoire.
 - **Fiche** : le bouton du panneau ouvre la fiche complète, prévue pour tenir sur une page A4.
   Elle s'imprime toujours en mode jour (`imprimerFiche()`, règles `@media print` de `style.css`).
+
+Sous 1180 px de large, le panneau passe sous la carte ; sous 900 px, le volet est replié au départ.
 
 ## Lire un décommissionnement
 
@@ -117,7 +127,7 @@ constantes en haut de `carte/app.js`. Ce sont des repères de lecture, pas des c
   réseau pour évacuer son gaz (losange plein sur la carte, en tête de la liste des sites). Un
   réseau de chaleur produisant au moins 50 % de sa chaleur au gaz ancre aussi le réseau.
 - **Substitution** : réseaux de chaleur produisant moins de 50 % au gaz et desservant au moins
-  3 clients, zones de développement prioritaire et projets. L'indicateur « Réseau de chaleur »
+  3 clients, zones de développement prioritaire et projets. L'indicateur « Réseau de chaleur possible »
   affiche le gaz des logements et du tertiaire de ces communes : c'est un maximum.
 - **Accompagnement** : revenu médian de la commune, repère à 23 000 € par an.
 

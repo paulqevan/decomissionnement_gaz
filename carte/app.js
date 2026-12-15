@@ -38,34 +38,34 @@ const DENSITES = [null, "Grands centres urbains", "Centres urbains intermédiair
    Ajouter une couche linéaire : produire data/<id>.json avec exporter_lignes() dans
    scripts/04_donnees_carte.py, puis la déclarer ici avec `fichier`, `couleur` (jeton CSS) et
    `epaisseur`. Sans `fichier`, la couche est interactive et dessinée par buildTransition().
-   `cles` : la légende de la couche, affichée dans le menu Couches. */
+   `cles` : la légende de la couche, affichée sous sa case dans le volet de gauche. */
 const COUCHES = [
   { id: "reseau", label: "Réseau GRDF", fichier: "data/reseau.json", couleur: "--net", epaisseur: 1, actif: false,
     cles: [["height:2px;background:var(--net)", "Canalisations"]] },
-  { id: "biomethane", label: "Sites de biométhane", actif: false,
-    cles: [["background:var(--biomethane)", "Injecte plus que la commune ne consomme", "losange"], ["background:var(--surface)", "Consommé sur place", "losange"]] },
-  { id: "chaleur", label: "Réseaux de chaleur", actif: false,
-    cles: [["border-top:2.5px solid var(--chaleur)", "Réseau utilisable"], ["border-top:2px dotted var(--chaleur)", "Surtout au gaz ou réseau dédié"], ["border-top:2px dashed var(--chaleur)", "Projet"], ["height:10px;background:color-mix(in srgb, var(--chaleur) 22%, transparent)", "Zone de développement prioritaire"]] },
   { id: "autres", label: "Réseaux R-GDS et Vialis", fichier: "data/reseau_autres.json", couleur: "--net2", epaisseur: 1, actif: false,
     cles: [["height:2px;background:var(--net2)", "Canalisations (Agence ORE)"]] },
   { id: "natran", label: "Réseau de transport NaTran", fichier: "data/natran.json", couleur: "--natran", epaisseur: 2.6, actif: false,
     cles: [["height:3px;background:var(--natran)", "Gazoducs (tracé à 250 m près)"]] },
-  { id: "industrie", label: "Industries au gaz non substituable", actif: false,
-    cles: [["background:var(--industrie)", "Chimie, verre, métallurgie (20 salariés et plus)", "triangle"], ["background:var(--biomethane)", "Site de rebours vers le transport", "triangle"]] },
+  { id: "biomethane", label: "Sites de biométhane", actif: false,
+    cles: [["background:var(--biomethane)", "Injecte plus que la commune ne consomme", "losange"], ["background:var(--surface)", "Consommé sur place", "losange"]] },
   { id: "zonages", label: "Zonages biométhane", actif: false,
     cles: [["border-top:2px dashed var(--biomethane)", "Zonage de raccordement, avec ses projets en attente"]] },
+  { id: "industrie", label: "Industries au gaz non substituable", actif: false,
+    cles: [["background:var(--industrie)", "Chimie, verre, métallurgie (20 salariés et plus)", "triangle"], ["background:var(--biomethane)", "Site de rebours vers le transport", "triangle"]] },
+  { id: "chaleur", label: "Réseaux de chaleur", actif: false,
+    cles: [["border-top:2.5px solid var(--chaleur)", "Réseau utilisable"], ["border-top:2px dotted var(--chaleur)", "Surtout au gaz ou réseau dédié"], ["border-top:2px dashed var(--chaleur)", "Projet"], ["height:10px;background:color-mix(in srgb, var(--chaleur) 22%, transparent)", "Zone de développement prioritaire"]] },
 ];
 const couche = id => COUCHES.find(l => l.id === id).actif;
 
 /* ---------- thèmes : ils regroupent les indicateurs et règlent les couches utiles ---------- */
 const THEMES = [
-  { id: "synthese", label: "Synthèse", modes: ["profil"], couches: ["biomethane"] },
-  { id: "ciblage", label: "Ciblage", modes: ["ciblage"], couches: [] },
-  { id: "usages", label: "Usages durables", modes: ["usages", "densinsee"], couches: ["biomethane", "industrie"] },
-  { id: "constat", label: "Constat", modes: ["evol", "conso"], couches: [] },
-  { id: "reseau", label: "Réseau", modes: ["densiteTous", "lineaireTous", "densite", "lineaire"], couches: ["reseau", "autres"] },
-  { id: "alternatives", label: "Alternatives", modes: ["electricite", "chaleur", "chauffGaz", "difficile"], couches: ["chaleur"] },
-  { id: "menages", label: "Ménages", modes: ["revenus", "proprietaires"], couches: [] },
+  { id: "synthese", label: "Synthèse", question: "Où en est chaque commune ?", modes: ["profil"], couches: ["biomethane"] },
+  { id: "ciblage", label: "Ciblage", question: "Où tester d'abord un repli du gaz ?", modes: ["ciblage"], couches: [] },
+  { id: "usages", label: "Usages durables", question: "Où le réseau reste-t-il nécessaire ?", modes: ["usages", "densinsee"], couches: ["biomethane", "industrie"] },
+  { id: "constat", label: "Constat", question: "Où consomme-t-on moins de gaz ?", modes: ["evol", "conso"], couches: [] },
+  { id: "reseau", label: "Réseau", question: "Le réseau est-il encore bien utilisé ?", modes: ["densiteTous", "lineaireTous", "densite", "lineaire"], couches: ["reseau", "autres"] },
+  { id: "alternatives", label: "Alternatives", question: "Par quoi remplacer le gaz ?", modes: ["electricite", "chaleur", "chauffGaz", "difficile"], couches: ["chaleur"] },
+  { id: "menages", label: "Ménages", question: "Qui faudra-t-il accompagner ?", modes: ["revenus", "proprietaires"], couches: [] },
 ];
 
 /* ---------- grille de ciblage : critères de la CRE, combinables ----------
@@ -229,7 +229,7 @@ function calculerProfil(c) {
      seuilsEPCI, graduationsEPCI si les valeurs d'un EPCI sont d'un autre ordre de grandeur
    - categories : remplace les seuils pour un indicateur à classes nommées
    - secteurs / annee : affichent les filtres correspondants
-   - lecture() : phrase d'explication au-dessus de la carte
+   - lecture() : phrase d'explication sous le titre de la carte
    - note(c) : avertissement dans l'infobulle
    - filtre : { label, garder(v, c) } ajoute une case qui estompe les communes où garder est faux
    - classement : { titre(), note(), ordre (1 = petites valeurs d'abord), garder(c, v), detail(c), court(v),
@@ -240,7 +240,7 @@ const somme = e => { const v = e.communes.map(c => ind().valeur(c)).filter(x => 
 const reseauEPCI = e => e.communes.map(c => reseauGRDF(c, iAnnee())).filter(Boolean);
 const INDICATEURS = {
   profil: {
-    label: "Profils", unite: "", vide: "Pas de gaz distribué connu", categories: PROFILS,
+    label: "Profil des communes", unite: "", vide: "Pas de gaz distribué connu", categories: PROFILS,
     titre: () => "Profil des communes au regard du réseau de gaz",
     lecture: () => `<b>Chaque couleur résume la situation d'une commune.</b> Cliquez sur un profil dans la légende pour l'isoler. C'est une aide à la lecture, pas une décision.`,
     valeur: c => PROFIL[c]?.id ?? null, texte: v => profilDe(v).label, motif: c => PROFIL[c]?.motif,
@@ -252,7 +252,7 @@ const INDICATEURS = {
     },
   },
   evol: {
-    label: "Évolution", secteurs: true, unite: "%", vide: "Pas de donnée fiable",
+    label: "Évolution depuis 2019", secteurs: true, unite: "%", vide: "Pas de donnée fiable",
     titre: () => `Évolution ${state.sect === "tot" ? "de la consommation" : "— " + SECT[state.sect].toLowerCase()}, 2019-21 → 2023-25`,
     seuils: [-30, -15, -5, 5, 15, 30], couleurs: ["--d-3", "--d-2", "--d-1", "--d0", "--d1", "--d2", "--d3"],
     graduations: ["−30", "−15", "−5", "+5", "+15", "+30"], bornes: ["▼ Baisse", "Hausse ▲"],
@@ -268,7 +268,7 @@ const INDICATEURS = {
     },
   },
   conso: {
-    label: "Consommation", secteurs: true, annee: true, unite: "GWh", vide: "Pas de gaz distribué connu",
+    label: "Consommation annuelle", secteurs: true, annee: true, unite: "GWh", vide: "Pas de gaz distribué connu",
     titre: () => `Consommation ${state.sect === "tot" ? "totale" : SECT[state.sect].toLowerCase()} en ${state.year}`,
     seuils: [1000, 5000, 20000, 100000], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["1", "5", "20", "100"],
     seuilsEPCI: [50000, 100000, 250000, 500000], graduationsEPCI: ["50", "100", "250", "500"],
@@ -282,14 +282,14 @@ const INDICATEURS = {
     },
   },
   densite: {
-    label: "Densité énergétique", annee: true, unite: "MWh/m", vide: "Hors réseau GRDF",
+    label: "Gaz par mètre, GRDF par année", annee: true, unite: "MWh/m", vide: "Hors réseau GRDF",
     titre: () => `Gaz GRDF acheminé par mètre de réseau en ${state.year}`,
     seuils: [0.3, 0.45, 0.6, 1], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["0,3", "0,45", "0,6", "1"],
     bornes: ["Peu utilisé", "Très utilisé"],
     lecture: () => `<b>Plus le bleu est clair, moins le réseau est utilisé :</b> il achemine peu de gaz pour sa longueur (${state.year}).`,
     valeur: densite, texte: v => fmt2.format(v) + " MWh par mètre de réseau", note: notePartiel,
     agreg: e => { const g = reseauEPCI(e); return g.length ? d3.sum(g, x => x.mwh) / d3.sum(g, x => x.m) : null; },
-    filtre: { label: "Seulement ≤ 0,5 MWh/m", garder: v => v <= DENSITE_FAIBLE },
+    filtre: { label: "Seulement les réseaux peu utilisés (≤ 0,5 MWh/m)", garder: v => v <= DENSITE_FAIBLE },
     classement: {
       titre: () => `Où le réseau GRDF est le moins utilisé en ${state.year}`,
       note: () => `Gaz GRDF acheminé par mètre de réseau en ${state.year}. Communes avec plus de 500 m de réseau et données complètes.`,
@@ -298,7 +298,7 @@ const INDICATEURS = {
     },
   },
   lineaire: {
-    label: "Réseau par client", annee: true, unite: "m", vide: "Hors réseau GRDF",
+    label: "Réseau par client, GRDF par année", annee: true, unite: "m", vide: "Hors réseau GRDF",
     titre: () => `Mètres de réseau GRDF par point de livraison en ${state.year}`,
     seuils: [25, 35, 45, 60], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["25", "35", "45", "60"],
     bornes: ["Court", "Long"],
@@ -328,7 +328,7 @@ const INDICATEURS = {
     },
   },
   chaleur: {
-    label: "Réseau de chaleur", annee: true, unite: "GWh", vide: "Pas de réseau de chaleur utilisable ou pas de gaz",
+    label: "Réseau de chaleur possible", annee: true, unite: "GWh", vide: "Pas de réseau de chaleur utilisable ou pas de gaz",
     titre: () => `Gaz des logements et du tertiaire en ${state.year}, là où un réseau de chaleur existe ou est prévu`,
     seuils: [1000, 5000, 20000, 100000], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["1", "5", "20", "100"],
     seuilsEPCI: [5000, 20000, 100000, 300000], graduationsEPCI: ["5", "20", "100", "300"],
@@ -349,7 +349,7 @@ const INDICATEURS = {
   ciblage: {
     label: "Grille de ciblage", unite: "", vide: "Pas de gaz distribué connu", categories: () => categoriesCiblage(),
     titre: () => "Communes candidates à une première expérimentation",
-    lecture: () => `<b>Plus le bleu est foncé, plus la commune réunit de critères favorables à un repli du gaz</b>, parmi ceux cochés dans « Critères ». ${ciblage.ecarter ? "Les communes grises ont un usage durable du gaz et sont écartées." : ""} C'est une aide pour hiérarchiser l'analyse, pas une décision.`,
+    lecture: () => `<b>Plus le bleu est foncé, plus la commune réunit de critères favorables à un repli du gaz</b>, parmi ceux cochés dans le volet des thèmes. ${ciblage.ecarter ? "Les communes grises ont un usage durable du gaz et sont écartées." : ""} C'est une aide pour hiérarchiser l'analyse, pas une décision.`,
     valeur: scoreCiblage, texte: v => catDe(v).label,
     motif: c => scoreCiblage(c) < 0 ? [...usagesCRE(c).map(u => u.texte), ...(CONSO[c]?.t?.[6] > 0 ? ["site industriel raccordé au transport"] : [])].join(" · ") : criteresRemplis(c).map(k => k.label).join(" · "),
     classement: {
@@ -360,7 +360,7 @@ const INDICATEURS = {
     },
   },
   usages: {
-    label: "Usages durables", unite: "", vide: "Pas de gaz distribué connu", categories: () => CAT_USAGES,
+    label: "Nombre d'usages durables", unite: "", vide: "Pas de gaz distribué connu", categories: () => CAT_USAGES,
     titre: () => "Usages qui nécessitent durablement le réseau, selon les critères de la CRE",
     lecture: () => `<b>Plus le bleu est foncé, plus la commune cumule d'usages qui ont besoin du réseau sur le long terme</b> : production de biométhane (site ou rebours), industrie chimique, verrière ou métallurgique, réseau de chaleur qui consomme du gaz. Une commune sans usage n'est pas pour autant candidate.`,
     valeur: nbUsages, texte: v => catDe(v).label, motif: c => usagesCRE(c).map(u => u.texte).join(" · "),
@@ -372,7 +372,7 @@ const INDICATEURS = {
     },
   },
   densinsee: {
-    label: "Densité INSEE", unite: "", vide: "Non classée", categories: () => CAT_DENSITE,
+    label: "Densité de population (INSEE)", unite: "", vide: "Non classée", categories: () => CAT_DENSITE,
     titre: () => "Grille communale de densité de l'INSEE (2024)",
     lecture: () => `<b>Bleu : communes urbaines. Ambre : communes rurales.</b> C'est la segmentation de toutes les analyses de la CRE : les communes rurales ont plus de bouts d'antenne et moins de logements collectifs, mais un réseau souvent plus récent et moins amorti.`,
     valeur: c => CRE[c]?.d ?? null, texte: v => catDe(v).label,
@@ -384,14 +384,14 @@ const INDICATEURS = {
     },
   },
   densiteTous: {
-    label: "Densité, tous gestionnaires", unite: "MWh/m", vide: "Réseau non publié (Gaz de Barr, Caléo, Trois Frontières) ou trop court",
+    label: "Gaz par mètre, tous gestionnaires", unite: "MWh/m", vide: "Réseau non publié (Gaz de Barr, Caléo, Trois Frontières) ou trop court",
     titre: () => `Gaz acheminé par mètre de réseau en ${YEARS.at(-1)}, GRDF, R-GDS et Vialis`,
     seuils: [0.3, 0.45, 0.6, 1], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["0,3", "0,45", "0,6", "1"],
     bornes: ["Peu utilisé", "Très utilisé"],
     lecture: () => `<b>Plus le bleu est clair, moins le réseau est utilisé</b>, pour les trois gestionnaires dont le tracé est publié (Agence ORE). C'est le meilleur indice public de l'équilibre recettes-charges de la concession, en attendant les données du concessionnaire.`,
     valeur: densiteTous, texte: v => fmt2.format(v) + " MWh par mètre de réseau",
     agreg: e => { const g = e.communes.map(reseauTous).filter(Boolean); return g.length ? d3.sum(g, x => x.mwh) / d3.sum(g, x => x.m) : null; },
-    filtre: { label: "Seulement ≤ 0,5 MWh/m", garder: v => v <= DENSITE_FAIBLE },
+    filtre: { label: "Seulement les réseaux peu utilisés (≤ 0,5 MWh/m)", garder: v => v <= DENSITE_FAIBLE },
     classement: {
       titre: () => "Où le réseau de distribution est le moins utilisé",
       note: () => `Gaz acheminé en ${YEARS.at(-1)} par mètre de réseau, pour GRDF, R-GDS et Vialis. Communes avec plus de 500 m de réseau publié.`,
@@ -415,7 +415,7 @@ const INDICATEURS = {
     },
   },
   chauffGaz: {
-    label: "Logements au gaz", unite: "%", vide: "Trop peu de logements",
+    label: "Logements chauffés au gaz", unite: "%", vide: "Trop peu de logements",
     titre: () => "Part des résidences principales chauffées au gaz de réseau (2022)",
     seuils: [10, 25, 40, 55], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["10", "25", "40", "55"],
     bornes: ["Peu", "Beaucoup"],
@@ -430,7 +430,7 @@ const INDICATEURS = {
     },
   },
   difficile: {
-    label: "Conversion difficile", unite: "%", vide: "Pas de logement au gaz",
+    label: "Logements difficiles à convertir", unite: "%", vide: "Pas de logement au gaz",
     titre: () => "Part des logements au gaz en appartement avec chaudière individuelle (2022)",
     seuils: [10, 20, 35, 50], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["10", "20", "35", "50"],
     bornes: ["Simple", "Difficile"],
@@ -445,7 +445,7 @@ const INDICATEURS = {
     },
   },
   proprietaires: {
-    label: "Propriétaires", unite: "%", vide: "Trop peu de logements au gaz",
+    label: "Propriétaires chauffés au gaz", unite: "%", vide: "Trop peu de logements au gaz",
     titre: () => "Part des ménages chauffés au gaz qui sont propriétaires (2022)",
     seuils: [30, 45, 60, 75], couleurs: ["--q5", "--q4", "--q3", "--q2", "--q1"], graduations: ["30", "45", "60", "75"],
     bornes: ["Locataires", "Propriétaires"],
@@ -460,7 +460,7 @@ const INDICATEURS = {
     },
   },
   revenus: {
-    label: "Revenus", unite: "milliers d'€ par an", vide: "Non publié (secret statistique)",
+    label: "Revenu médian", unite: "milliers d'€ par an", vide: "Non publié (secret statistique)",
     titre: () => "Revenu médian disponible en 2021",
     seuils: [23000, 25000, 27000, 30000], couleurs: ["--q5", "--q4", "--q3", "--q2", "--q1"], graduations: ["23", "25", "27", "30"],
     bornes: ["Modestes", "Aisés"],
@@ -522,7 +522,7 @@ function drawLegend() {
   if (s.categories) {
     const liste = cats(), n = d3.rollup(communesTerritoire().map(value).filter(v => v != null), v => v.length, v => v);
     box.innerHTML = `<div class="cats">${liste.map((p, i) => `<button data-i="${i}" title="${p.aide}" aria-pressed="${state.cat === p.id}"><i style="background:var(${p.couleur})"></i>${p.label} <b>${n.get(p.id) || 0}</b></button>`).join("")}</div>
-      <div class="extra"><span><i style="background:var(--nodata)"></i>${s.vide}</span></div>`;
+      <div class="extra"><span><i style="background:var(--nodata)"></i>${s.vide}</span><span>${state.cat == null ? "Cliquez sur une catégorie pour l'isoler." : "Cliquez à nouveau pour tout réafficher."}</span></div>`;
     box.querySelectorAll(".cats button").forEach(b => b.onclick = () => { const id = liste[+b.dataset.i].id; state.cat = state.cat === id ? null : id; recolor(); });
     return;
   }
@@ -532,7 +532,7 @@ function drawLegend() {
     filtre = `<span><b>${n}</b>&nbsp;communes retenues</span>`;
   }
   const grad = parEPCI() && s.graduationsEPCI || s.graduations, large = s.couleurs.length * 36 - 2;
-  box.innerHTML = `<h4>${s.titre()} (${s.unite})${parEPCI() ? " · par EPCI" : ""}</h4>
+  box.innerHTML = `<h4>En ${s.unite}${parEPCI() ? ", par EPCI" : ""}</h4>
     <div><div class="bornes" style="width:${large}px"><span>${s.bornes[0]}</span><span>${s.bornes[1]}</span></div>
     <div class="row">${s.couleurs.map(c => `<i class="sw" style="background:var(${c})"></i>`).join("")}</div>
     <div class="ticks">${grad.map(t => `<span>${t}</span>`).join("")}</div></div>
@@ -547,17 +547,20 @@ function majControles() {
   mode.hidden = theme.modes.length < 2;
   const cf = document.getElementById("ctlFiltre");
   cf.hidden = !(s.filtre || state.mode === "ciblage") || parEPCI();
-  if (state.mode === "ciblage") panneauCriteres(cf);
-  else if (!cf.hidden) {
+  // reconstruit seulement quand l'indicateur change, pour garder le focus et le défilement du volet
+  if (cf.dataset.mode === state.mode) { /* déjà en place */ }
+  else if (state.mode === "ciblage") panneauCriteres(cf);
+  else if (s.filtre) {
     cf.innerHTML = `<label class="switch"><input type="checkbox" id="filtre" ${state.filtre ? "checked" : ""}> ${s.filtre.label}</label>`;
     cf.querySelector("input").onchange = e => { state.filtre = e.target.checked; recolor(); };
   }
+  cf.dataset.mode = state.mode;
   document.getElementById("options").hidden = mode.hidden && !s.annee && !s.secteurs && cf.hidden;
 }
 // cases de la grille de ciblage : critère d'exclusion puis critères favorables
-let criteresOuverts = false;
+let criteresOuverts = true;
 function panneauCriteres(box) {
-  box.innerHTML = `<details class="criteres" ${criteresOuverts ? "open" : ""}><summary>Critères de la grille</summary>
+  box.innerHTML = `<details class="criteres" ${criteresOuverts ? "open" : ""}><summary>Critères pris en compte</summary>
     <label class="switch exclu"><input type="checkbox" data-k="ecarter" ${ciblage.ecarter ? "checked" : ""}> Écarter les communes avec un usage durable du gaz <small>biométhane, industrie non substituable, chaleur au gaz (critères CRE), site raccordé au transport</small></label>
     <div class="liste">${CRITERES.map(k => `<label class="switch"><input type="checkbox" data-k="${k.id}" ${k.actif ? "checked" : ""}> ${k.label} <small>${k.aide}</small></label>`).join("")}</div>
   </details>`;
@@ -577,6 +580,8 @@ function recolor() {
     .style("stroke", d => epci && dansTerritoire(d.code) ? colorOf(value(d.code)) : null);
   d3.select("#limitesEPCI").attr("visibility", epci ? "visible" : "hidden");
   drawLegend(); renderRank(); renderSites(); majSurcouches(); majControles(); drawCouches();
+  document.getElementById("filAriane").textContent = `${THEMES.find(t => t.id === state.theme).label} · ${EPCI[state.terr]?.nom ?? TERR_FIXES[state.terr].nom}${epci ? " · par EPCI" : ""}`;
+  document.getElementById("titreCarte").textContent = ind().titre();
   document.getElementById("lecture").innerHTML = ind().lecture();
 }
 function drawCouches() {
@@ -1163,25 +1168,54 @@ function construireControles() {
   select.innerHTML = `<option value="alsace">Toute l'Alsace</option><option value="tea">Communes de TEA</option>
     <optgroup label="EPCI">${Object.entries(EPCI).sort((a, b) => a[1].nom.localeCompare(b[1].nom, "fr")).map(([c, e]) => `<option value="${c}">${e.nom}</option>`).join("")}</optgroup>`;
   select.onchange = () => choisirTerritoire(select.value);
-  document.getElementById("segTheme").innerHTML = THEMES.map(t => `<button data-v="${t.id}" aria-pressed="${t.id === state.theme}">${t.label}</button>`).join("");
-  document.querySelectorAll("#segTheme button").forEach(b => b.onclick = () => choisirTheme(b.dataset.v));
+  document.getElementById("segTheme").innerHTML = THEMES.map(t => `<div class="theme" data-theme-id="${t.id}"><button class="theme-tete" data-v="${t.id}" type="button"><b>${t.label}</b><small>${t.question}</small></button></div>`).join("");
+  document.querySelectorAll(".theme-tete").forEach(b => b.onclick = () => { if (b.dataset.v !== state.theme) choisirTheme(b.dataset.v); });
   const box = document.getElementById("listeCalques");
   for (const l of COUCHES) {
     const bloc = document.createElement("div");
     bloc.innerHTML = `<label class="switch"><input type="checkbox" id="couche-${l.id}"> ${l.label}</label>
-      <div class="cles">${l.cles.map(([style, texte, classe]) => `<span><i class="${classe || ""}" style="${style}"></i>${texte}</span>`).join("")}</div>`;
-    bloc.querySelector("input").onchange = e => { l.actif = e.target.checked; hideTip(); majSurcouches(); drawCouches(); };
+      <div class="cles" hidden>${l.cles.map(([style, texte, classe]) => `<span><i class="${classe || ""}" style="${style}"></i>${texte}</span>`).join("")}</div>`;
+    bloc.querySelector("input").onchange = e => { l.actif = e.target.checked; majListeCouches(); hideTip(); majSurcouches(); drawCouches(); };
     box.append(bloc);
   }
+  brancherVolet();
+}
+// la légende d'une couche n'apparaît que si la couche est affichée
+function majListeCouches() {
+  for (const l of COUCHES) {
+    const i = document.getElementById("couche-" + l.id);
+    i.checked = l.actif;
+    i.closest("label").nextElementSibling.hidden = !l.actif;
+  }
+}
+// volet de gauche : ouvert sur grand écran, replié au départ sur téléphone
+function brancherVolet() {
+  const main = document.getElementById("main"), b = document.getElementById("basculeVolet"), etroit = matchMedia("(max-width: 900px)");
+  const regler = ouvert => {
+    main.classList.toggle("sans-volet", !ouvert);
+    b.setAttribute("aria-expanded", ouvert);
+    b.textContent = ouvert ? "Masquer le volet" : "Thèmes et couches";
+  };
+  b.onclick = () => regler(main.classList.contains("sans-volet"));
+  document.getElementById("voirCarte").onclick = () => { regler(false); document.querySelector(".titre-carte").scrollIntoView(); };
+  etroit.addEventListener("change", e => regler(!e.matches));
+  regler(!etroit.matches);
 }
 function choisirTheme(id) {
   const t = THEMES.find(x => x.id === id);
   state.theme = id; state.mode = t.modes[0]; state.cat = null; state.filtre = false;
-  document.querySelectorAll("#segTheme button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === id));
-  for (const l of COUCHES) { l.actif = t.couches.includes(l.id); document.getElementById("couche-" + l.id).checked = l.actif; }
+  // le thème actif se déplie : ses indicateurs et leurs réglages viennent se loger dessous
+  document.querySelectorAll(".theme").forEach(d => {
+    const actif = d.dataset.themeId === id;
+    d.classList.toggle("actif", actif);
+    d.querySelector(".theme-tete").setAttribute("aria-pressed", actif);
+    if (actif) d.append(document.getElementById("options"));
+  });
+  for (const l of COUCHES) l.actif = t.couches.includes(l.id);
+  majListeCouches();
   const seg = document.getElementById("segMode");
   seg.innerHTML = t.modes.map(m => `<button data-v="${m}" aria-pressed="${m === state.mode}">${INDICATEURS[m].label}</button>`).join("");
-  brancherSeg("segMode", "mode", () => { state.filtre = false; });
+  brancherSeg("segMode", "mode", () => { state.filtre = false; state.cat = null; });
   recolor();
 }
 function brancherSeg(id, key, after) {
