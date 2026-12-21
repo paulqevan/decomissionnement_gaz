@@ -55,12 +55,18 @@ const COUCHES = [
   { id: "chaleur", label: "Réseaux de chaleur", actif: false,
     cles: [["border-top:2.5px solid var(--chaleur)", "Réseau utilisable"], ["border-top:2px dotted var(--chaleur)", "Surtout au gaz ou réseau dédié"], ["border-top:2px dashed var(--chaleur)", "Projet"], ["height:10px;background:color-mix(in srgb, var(--chaleur) 22%, transparent)", "Zone de développement prioritaire"]] },
 ];
+COUCHES.push(
+  { id: "antennes", label: "Antennes à étudier", actif: false,
+    cles: [["height:2px;background:var(--antenne)", "Portion reliée au réseau par une seule conduite"], ["height:6px;border-radius:3px;background:var(--sel)", "Antenne choisie"]] },
+  { id: "gnv", label: "Stations GNV publiques", actif: false,
+    cles: [["background:var(--ink-2)", "Ouverte", "rond"], ["background:var(--surface)", "En projet", "rond"]] });
 const couche = id => COUCHES.find(l => l.id === id).actif;
 
 /* ---------- thèmes : ils regroupent les indicateurs et règlent les couches utiles ---------- */
 const THEMES = [
   { id: "synthese", label: "Synthèse", question: "Où en est chaque commune ?", modes: ["profil"], couches: ["biomethane"] },
   { id: "ciblage", label: "Ciblage", question: "Où tester d'abord un repli du gaz ?", modes: ["ciblage"], couches: [] },
+  { id: "antennes", label: "Antennes", question: "Quelles portions du réseau étudier ?", modes: ["antennes"], couches: ["antennes"] },
   { id: "usages", label: "Usages durables", question: "Où le réseau reste-t-il nécessaire ?", modes: ["usages", "densinsee"], couches: ["biomethane", "industrie"] },
   { id: "constat", label: "Constat", question: "Où consomme-t-on moins de gaz ?", modes: ["evol", "conso"], couches: [] },
   { id: "reseau", label: "Réseau", question: "Le réseau est-il encore bien utilisé ?", modes: ["densiteTous", "lineaireTous", "densite", "lineaire"], couches: ["reseau", "autres"] },
@@ -82,8 +88,8 @@ const CRITERES = [
 ];
 const ciblage = { ecarter: true };
 
-const state = { terr: "alsace", echelle: "commune", theme: "synthese", mode: "profil", sect: "tot", year: 2025, sel: null, filtre: false, cat: null, fiche: undefined };
-let D, META, CONSO, YEARS, TEA, TR, EL, EPCI, CRE, CREG, paths, gMap, zoom, proj, transform = d3.zoomIdentity;
+const state = { terr: "alsace", echelle: "commune", theme: "synthese", mode: "profil", sect: "tot", year: 2025, sel: null, antenne: null, filtre: false, cat: null, fiche: undefined };
+let ANT, D, META, CONSO, YEARS, TEA, TR, EL, EPCI, CRE, CREG, paths, gMap, zoom, proj, transform = d3.zoomIdentity;
 const EPCI_DE = {};        // commune -> EPCI
 const GE = {};             // commune -> gaz et électricité des logements sur les deux périodes
 const PROFIL = {};         // commune -> { id, motif }
@@ -195,6 +201,23 @@ function comparaison(codes) {
   const [g1, g2, e1, e2] = ["g1", "g2", "e1", "e2"].map(k => d3.sum(l, x => x[k]));
   return { g1, g2, e1, e2, n: l.length, gaz: 100 * (g2 / g1 - 1), elec: 100 * (e2 / e1 - 1), reports: l.filter(reportVisible).length };
 }
+/* ---------- antennes : portions du réseau reliées au reste par une seule conduite (scripts/09_antennes.py) ---------- */
+const antennes = { seuil: 20, reserves: false };   // m de conduite par adresse ; inclure celles qui ont un point à vérifier
+const SEUILS_ANTENNE = [0, 15, 20, 30];
+const RESERVES = {
+  transport: ["Arrivée de gaz possible", "Elle passe à moins de 300 m du réseau de transport. Si le gaz arrive par là, elle ne peut pas être coupée."],
+  continuite: ["Suite du réseau inconnue", "Une extrémité touche un territoire dont le réseau n'est pas publié : elle peut alimenter d'autres clients."],
+  biomethane: ["Site de biométhane à situer", "La commune a un site d'injection dont la position sur le réseau n'est pas connue."],
+  industrie: ["Industrie à situer", "La commune a une industrie au gaz difficile à remplacer, dont la position sur le réseau n'est pas connue."],
+  chaleur: ["Chaufferie possible", "Un réseau de chaleur qui utilise du gaz passe à moins de 50 m : sa chaufferie peut être alimentée ici."],
+  utilisee: ["Conduite bien utilisée", "Le gaz publié à l'adresse dépasse à lui seul 0,5 MWh par mètre : immeubles, commerces ou industrie à examiner d'abord."],
+  adresses: ["Presque aucune adresse", "La conduite alimente peut-être un poste, un gros client ou une zone d'activité."],
+};
+const mParAdresse = a => a.a ? a.m / a.a : null;
+const antenneRetenue = a => (antennes.reserves || !a.v.length) && (!antennes.seuil || !a.a || mParAdresse(a) >= antennes.seuil);
+const antennesDe = c => (ANT.parCommune[c] || []).filter(antenneRetenue);
+const kmAntennes = c => CRE[c]?.km ? d3.sum(antennesDe(c), a => a.m) / 1000 : null;
+const metres = m => m >= 1000 ? fmt1.format(m / 1000) + " km" : fmt0.format(m) + " m";
 const PROFILS = [
   { id: "ancre", label: "Réseau ancré", couleur: "--p-ancre", aide: "Un usage durable du gaz (biométhane, industrie non substituable, chaleur au gaz, transport) rend le réseau difficile à retirer." },
   { id: "menages", label: "Ménages à accompagner", couleur: "--p-menages", aide: "Revenus modestes : toute évolution du réseau suppose un accompagnement préalable." },
@@ -358,6 +381,15 @@ const INDICATEURS = {
       ordre: -1, garder: (c, v) => state.cat != null ? v === state.cat : v > 0, tri: c => scoreCiblage(c) * 1e9 + (total(c, 6) || 0),
       detail: c => criteresRemplis(c).map(k => k.label).join(" · ") || "Aucun critère rempli", court: v => v < 0 ? "écartée" : `${v} / ${CRITERES.filter(k => k.actif).length}`,
     },
+  },
+  antennes: {
+    label: "Antennes à étudier", unite: "km", vide: "Pas de réseau, ou tracé non publié",
+    titre: () => "Antennes à étudier : portions reliées au réseau par une seule conduite",
+    lecture: () => `<b>Couper une antenne n'isole personne d'autre.</b> Celles-ci font de 500 m à 5 km, restent dans une commune et n'alimentent aucun usage à conserver connu. <b>Zoomez, puis cliquez sur un tracé</b>, ou partez de la liste sous la carte. Ce sont des pistes à vérifier avec le gestionnaire, pas des candidates à la fermeture.`,
+    seuils: [.01, 1, 2.5, 5], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["0", "1", "2,5", "5"], bornes: ["Aucune", "Beaucoup de km"],
+    seuilsEPCI: [.01, 5, 10, 20], graduationsEPCI: ["0", "5", "10", "20"],
+    valeur: kmAntennes, texte: v => v ? fmt1.format(v) + " km d'antennes à étudier" : "Aucune antenne avec ces réglages", agreg: e => { const v = e.communes.map(kmAntennes).filter(x => x != null); return v.length ? d3.sum(v) : null; },
+    motif: c => antennesDe(c).length ? pluriel(antennesDe(c).length, "antenne") : "",
   },
   usages: {
     label: "Nombre d'usages durables", unite: "", vide: "Pas de gaz distribué connu", categories: () => CAT_USAGES,
@@ -546,10 +578,11 @@ function majControles() {
   const mode = document.getElementById("segMode");
   mode.hidden = theme.modes.length < 2;
   const cf = document.getElementById("ctlFiltre");
-  cf.hidden = !(s.filtre || state.mode === "ciblage") || parEPCI();
+  cf.hidden = state.mode !== "antennes" && (!(s.filtre || state.mode === "ciblage") || parEPCI());
   // reconstruit seulement quand l'indicateur change, pour garder le focus et le défilement du volet
   if (cf.dataset.mode === state.mode) { /* déjà en place */ }
   else if (state.mode === "ciblage") panneauCriteres(cf);
+  else if (state.mode === "antennes") panneauAntennes(cf);
   else if (s.filtre) {
     cf.innerHTML = `<label class="switch"><input type="checkbox" id="filtre" ${state.filtre ? "checked" : ""}> ${s.filtre.label}</label>`;
     cf.querySelector("input").onchange = e => { state.filtre = e.target.checked; recolor(); };
@@ -569,6 +602,18 @@ function panneauCriteres(box) {
     if (i.dataset.k === "ecarter") ciblage.ecarter = i.checked; else CRITERES.find(k => k.id === i.dataset.k).actif = i.checked;
     state.cat = null; recolor();
   });
+}
+function panneauAntennes(box) {
+  box.innerHTML = `<div class="reglages-antennes"><span class="lbl">Réseau par adresse</span>
+    <div class="seg" role="group" aria-label="Mètres de réseau par adresse, au moins">${SEUILS_ANTENNE.map(s => `<button type="button" data-s="${s}" aria-pressed="${s === antennes.seuil}">${s ? "≥ " + s + " m" : "Toutes"}</button>`).join("")}</div>
+    <p class="note">Plus il faut de conduite par adresse, moins il y a de foyers à accompagner pour chaque mètre évité.</p>
+    <label class="switch"><input type="checkbox" ${antennes.reserves ? "checked" : ""}> Inclure celles qui ont un point bloquant à vérifier</label></div>`;
+  box.querySelectorAll("button").forEach(b => b.onclick = () => {
+    antennes.seuil = +b.dataset.s;
+    box.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    recolor(); rendrePanneau();
+  });
+  box.querySelector("input").onchange = e => { antennes.reserves = e.target.checked; recolor(); rendrePanneau(); };
 }
 function recolor() {
   cacheEPCI = new Map();
@@ -728,12 +773,28 @@ function buildTransition() {
   const tipRebours = s => `<b>Rebours : ${s.nom}</b>${META[s.c]?.[0] ?? ""} · ${s.cap} GWh par an<br><span class="m">Renvoie vers le transport le biométhane que la distribution ne peut absorber. ${s.statut}, mise en service prévue ${s.mes}.</span>`;
   for (const [sel, texte, commune] of [[buildMap.points, tipReseau, d => premiereCommune(d.c)], [buildMap.sites, tipSite, d => d.c], [buildMap.industries, tipIndustrie, d => d.c], [buildMap.rebours, tipRebours, d => d.c], [buildMap.injection, tipInjection, d => d.c]])
     sel.on("mousemove", (ev, d) => placerTip(ev, texte(d))).on("mouseleave", hideTip).on("click", (ev, d) => select(commune(d), true));
+  // antennes : sous les autres marques ; cliquables seulement une fois la carte zoomée, sinon elles masqueraient les communes
+  const etendue = l => { const p = l.flat(); return [d3.extent(p, x => x[0]), d3.extent(p, x => x[1])]; };
+  buildMap.antennes = buildMap.gTop.insert("g", ":first-child").selectAll("g").data(ANT.antennes).join("g").attr("class", "antenne");
+  buildMap.antennes.each(function (a) {
+    const l = a.l.map(x => decode(x, ANT.q)), chemin = gp({ type: "MultiLineString", coordinates: l });
+    a.bornes = etendue(l.map(x => x.map(p => proj(p)))); a.xy = l[0][0];
+    const g = d3.select(this);
+    for (const k of ["an-case", "an-trait", "an-hit"]) g.append("path").attr("class", k).attr("d", chemin);
+  });
+  buildMap.antennes.select(".an-hit").on("mousemove", (ev, a) => placerTip(ev, tipAntenne(a))).on("mouseleave", hideTip).on("click", (ev, a) => choisirAntenne(a));
+  const tipGNV = s => `<b>Station GNV ${s.nom}</b>${META[s.c]?.[0] ?? ""} · ${s.statut}<br><span class="m">${s.place ? "Les antennes qui l'alimentent sont écartées." : "À plus de 100 m du réseau publié."}</span>`;
+  buildMap.gnv = buildMap.gTop.selectAll("g.gnv").data(ANT.gnv.map(s => position(s, s.x, s.y))).join("g").attr("class", d => "marque gnv" + (d.statut === "projet" ? " projet" : ""));
+  buildMap.gnv.append("circle").attr("r", 5.5);
+  buildMap.gnv.on("mousemove", (ev, d) => placerTip(ev, tipGNV(d))).on("mouseleave", hideTip).on("click", (ev, d) => META[d.c] && select(d.c, true));
   majEchelle();
 }
+const tipAntenne = a => `<b>Antenne ${a.id}</b>${META[a.c][0]} · ${metres(a.m)} · ${a.a ? pluriel(a.a, "adresse") : "aucune adresse"}${a.v.length ? `<br><span class="m">À vérifier : ${a.v.map(v => RESERVES[v][0].toLowerCase()).join(", ")}</span>` : ""}`;
 function majEchelle() {
+  buildMap.gTop?.classed("proche", transform.k >= 3);
   buildMap.gTop?.attr("transform", transform);
   // les marques gardent la même taille à l'écran quel que soit le zoom
-  for (const m of [buildMap.points, buildMap.sites, buildMap.industries, buildMap.rebours, buildMap.injection]) m?.attr("transform", d => `translate(${d.px},${d.py}) scale(${1 / transform.k})`);
+  for (const m of [buildMap.points, buildMap.sites, buildMap.industries, buildMap.rebours, buildMap.injection, buildMap.gnv]) m?.attr("transform", d => `translate(${d.px},${d.py}) scale(${1 / transform.k})`);
 }
 function majSurcouches() {
   const visible = d => couche("chaleur") && d.c.some(dansTerritoire) ? null : "none";
@@ -746,6 +807,9 @@ function majSurcouches() {
   buildMap.industries.attr("display", d => couche("industrie") && dansTerritoire(d.c) ? null : "none");
   buildMap.rebours.attr("display", d => couche("industrie") || couche("biomethane") ? null : "none");
   buildMap.zonages.attr("display", couche("zonages") ? null : "none");
+  buildMap.gnv.attr("display", d => couche("gnv") && dansTerritoire(d.c) ? null : "none");
+  buildMap.antennes.attr("display", a => couche("antennes") && dansTerritoire(a.c) && (antenneRetenue(a) || a.id === state.antenne) ? null : "none")
+    .classed("choisie", a => a.id === state.antenne);
 }
 function lignesEnChemin(data) {
   const path = new Path2D();
@@ -771,8 +835,24 @@ function placerTip(ev, html) {
 }
 function hideTip() { tip.hidden = true; paths.classed("hover", false); }
 
+// panneau de droite selon la sélection : antenne, commune ou territoire
+function rendrePanneau() {
+  const a = state.antenne && ANT.antennes.find(x => x.id === state.antenne);
+  if (a) renderAntenne(a); else if (state.sel) renderCommune(state.sel); else renderTerritoire();
+}
+function choisirAntenne(a, zoomTo) {
+  select(a.c);
+  state.antenne = a.id;
+  if (!couche("antennes")) { COUCHES.find(l => l.id === "antennes").actif = true; majListeCouches(); }
+  majSurcouches(); renderAntenne(a);
+  if (zoomTo) {
+    const [[x0, x1], [y0, y1]] = a.bornes, k = Math.max(3, Math.min(24, .5 / Math.max((x1 - x0) / buildMap.W, (y1 - y0) / buildMap.H, 1e-6)));
+    buildMap.svg.transition().duration(duree()).call(zoom.transform, d3.zoomIdentity.translate(buildMap.W / 2, buildMap.H / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2));
+  }
+}
 function select(c, zoomTo) {
   state.sel = c;
+  if (state.antenne) { state.antenne = null; majSurcouches(); }
   const sp = d3.select("#selpath");
   if (!c) { sp.attr("d", null); renderTerritoire(); return; }
   const d = paths.data().find(p => p.code === c); sp.attr("d", d ? d.d : null);
@@ -987,10 +1067,47 @@ function renderCommune(c) {
       <div class="fact"><span>Électricité des logements</span><b>${evo(evolElec(c))}</b></div>
       <div class="fact"><span>Revenu médian</span><b>${rev ? fmt0.format(rev) + " €" : "—"}</b></div>
     </div>
-    ${blocDecision(decisionCommune(c), true)}
+    ${state.mode === "antennes" ? blocAntennes(c) : blocDecision(decisionCommune(c), true)}
     <button class="btn" id="voirFiche" type="button">Ouvrir la fiche complète</button>`;
   document.getElementById("back").onclick = () => select(null);
   p.querySelector("#voirFiche").onclick = () => ouvrirFiche(c);
+  p.querySelectorAll("[data-antenne]").forEach(b => b.onclick = () => choisirAntenne(ANT.antennes.find(a => a.id === b.dataset.antenne), true));
+}
+const parInteret = (a, b) => (mParAdresse(b) ?? -1) - (mParAdresse(a) ?? -1);
+function blocAntennes(c) {
+  const l = antennesDe(c).sort(parInteret), autres = (ANT.parCommune[c] || []).length - l.length;
+  return `<div class="decide"><div class="item"><b>Antennes à étudier</b>${l.length ? "" : `<p class="rien">Aucune avec ces réglages.</p>`}
+    ${l.slice(0, 6).map(a => `<button class="lien-antenne" type="button" data-antenne="${a.id}"><b>${a.id}</b> ${metres(a.m)} · ${pluriel(a.a, "adresse")}</button>`).join("")}
+    ${l.length > 6 ? `<p>Et ${l.length - 6} autres, dans la liste sous la carte.</p>` : ""}${autres ? `<p class="note">${autres === 1 ? "1 autre antenne" : fmt0.format(autres) + " autres antennes"} hors des réglages du volet.</p>` : ""}</div></div>`;
+}
+function renderAntenne(a) {
+  const p = document.getElementById("panel"), c = a.c, l = CRE[c]?.log, rev = TR.revenus[c]?.[0], h = chaleurDe(c), usages = usagesCRE(c);
+  const solutions = [
+    ...(h.reseaux.some(chaleurUtile) ? ["Un réseau de chaleur utilisable existe dans la commune : distance à vérifier sur la couche Réseaux de chaleur."] : []),
+    ...(h.zone || h.projets.length ? ["Une zone prioritaire ou un projet de réseau de chaleur existe dans la commune."] : []),
+    ...(l?.g >= 10 ? [`${fmt0.format(100 * l.gm / l.g)} % des logements au gaz de la commune sont des maisons.`] : []),
+    ...(rev ? [`Revenu médian de la commune : ${fmt0.format(rev)} € par an.${rev < REVENU_MODESTE ? " <b>Aides à prévoir en priorité.</b>" : ""}`] : []),
+  ];
+  const genres = d3.rollups(a.s, v => v.map(x => x[1]), x => x[0]);
+  const item = (t, lignes) => lignes.length ? `<div class="item"><b>${t}</b>${lignes.map(x => `<p>${x}</p>`).join("")}</div>` : "";
+  p.innerHTML = `<button class="back" id="back">← ${META[c][0]}</button>
+    <div><div class="eyebrow">Antenne ${a.id} · réseau ${a.g}</div><h2>${META[c][0]}</h2></div>
+    <div class="facts">
+      <div class="fact"><span>Longueur</span><b>${metres(a.m)}</b></div>
+      <div class="fact"><span>Adresses proches</span><b>${fmt0.format(a.a)}</b></div>
+      <div class="fact"><span>Réseau par adresse</span><b>${a.a ? fmt0.format(mParAdresse(a)) + " m" : "—"}</b></div>
+      <div class="fact"><span>Part du réseau ${a.g} de la commune</span><b>${a.p} %</b></div>
+    </div>
+    <p class="note">Les adresses sont celles situées à moins de 40 m : toutes ne sont pas au gaz. C'est un maximum, pas un nombre de clients.</p>
+    <div class="decide">
+      ${item("Gaz connu sur l'antenne", [a.k[1] ? `<b>${gwh(a.k[0])}</b> sur ${pluriel(a.k[1], "adresse")} (professionnels et grands immeubles). Les maisons et les petits immeubles ne sont pas publiés.` : "Aucun gros consommateur localisé. Les maisons et les petits immeubles ne sont pas publiés.",
+        ...(ANT.flou[c] ? [`Dans la commune, ${gwh(ANT.flou[c][0])} sur ${pluriel(ANT.flou[c][1], "adresse")} n'ont pas pu être placés sur une conduite (adresse imprécise, ou site raccordé au transport).`] : [])])}
+      ${item("À vérifier en premier", a.v.map(v => `<b>${RESERVES[v][0]}.</b> ${RESERVES[v][1]}`))}
+      ${item("Bâtiments à traiter à part", genres.map(([g, n]) => `${pluriel(n.length, g)} : ${n.slice(0, 3).join(", ")}${n.length > 3 ? "…" : ""}`))}
+      ${item("Contexte de la commune", [...solutions, ...(usages.length ? ["La commune a un usage durable du gaz, hors de cette antenne d'après les données situées."] : [])])}
+      ${item("À demander au gestionnaire", ["Matériau, âge et renouvellement prévu de la conduite.", "Sens d'alimentation, et conduites qui servent d'autres quartiers.", "Nombre de clients, dont ceux qui n'utilisent le gaz que pour cuisiner."])}
+    </div>`;
+  document.getElementById("back").onclick = () => select(c);
 }
 
 /* ---------- fiche complète, imprimable ---------- */
@@ -1102,6 +1219,7 @@ function renderHeader() {
 // le classement suit tous les filtres : territoire, échelle, indicateur, secteur, année, case de l'indicateur
 function renderRank() {
   const k = ind().classement, epci = parEPCI(), rank = document.getElementById("rank");
+  if (state.mode === "antennes") { renderRankAntennes(rank); return; }
   let rows;
   if (epci) {
     const codes = [...new Set(communesTerritoire().map(c => EPCI_DE[c]))].filter(e => EPCI[e]);
@@ -1124,12 +1242,28 @@ function renderRank() {
     document.getElementById("mapbox").scrollIntoView({ behavior: "smooth", block: "center" });
   });
 }
+const listeAntennes = () => communesTerritoire().flatMap(antennesDe).sort(parInteret);
+function renderRankAntennes(rank) {
+  const tous = listeAntennes(), visibles = tous.slice(0, 20), mx = d3.max(visibles, mParAdresse);
+  document.getElementById("rankTitre").textContent = "Les antennes où il faut le plus de réseau par adresse";
+  document.getElementById("rankNote").textContent = `${terr().nom} · ${pluriel(tous.length, "antenne")}, ${fmt0.format(d3.sum(tous, a => a.m) / 1000)} km avec ces réglages. ${tous.length > visibles.length ? `Les ${visibles.length} premières sont affichées, l'export les contient toutes. ` : ""}Cliquer sur une antenne pour la situer.`;
+  const vide = document.getElementById("rankVide");
+  vide.hidden = visibles.length > 0; vide.textContent = "Aucune antenne ne correspond à ces réglages sur ce territoire.";
+  rank.innerHTML = visibles.map((a, i) => `<li><button data-a="${a.id}"><span class="i">${i + 1}</span><span>${META[a.c][0]}<small>${a.id} · ${metres(a.m)} · ${pluriel(a.a, "adresse")}${a.k[0] ? " · " + gwh(a.k[0]) + " connus" : ""}${a.v.length ? " · à vérifier : " + a.v.map(v => RESERVES[v][0].toLowerCase()).join(", ") : ""}</small></span><span class="bar" style="width:${Math.max(4, (mParAdresse(a) ?? 0) / mx * 100)}%;background:var(--q4)"></span><span class="v">${a.a ? fmt0.format(mParAdresse(a)) + " m" : "—"}</span></button></li>`).join("");
+  rank.querySelectorAll("button").forEach(b => b.onclick = () => { choisirAntenne(ANT.antennes.find(a => a.id === b.dataset.a), true); document.getElementById("mapbox").scrollIntoView({ behavior: "smooth", block: "center" }); });
+}
 // liste complète du classement, avec tous les critères de la grille, pour un tableur
 const arrondi = (v, n = 0) => v == null || Number.isNaN(v) ? "" : String(+v.toFixed(n)).replace(".", ",");
 function exporterCSV() {
   const lignes = renderRank.lignes || [], titre = ind().label;
   let entete, data;
-  if (renderRank.epci) {
+  if (state.mode === "antennes") {
+    entete = ["Antenne", "Code INSEE", "Commune", "EPCI", "Gestionnaire", "Longueur (m)", "Adresses à moins de 40 m", "Réseau par adresse (m)", "Gaz connu à l'adresse (MWh)", "Extrémités", "Part du réseau de la commune (%)",
+      "À vérifier", "Écoles et EHPAD proches", "Réseau de chaleur possible dans la commune", "Revenu médian de la commune (€)", "X (Lambert-93)", "Y (Lambert-93)",
+      "Matériau (à demander)", "Renouvellement prévu (à demander)", "Clients, dont cuisson seule (à demander)"];
+    data = listeAntennes().map(a => [a.id, a.c, META[a.c][0], EPCI[EPCI_DE[a.c]]?.nom ?? "", a.g, a.m, a.a, arrondi(mParAdresse(a)), a.k[0], a.f, a.p, a.v.map(v => RESERVES[v][0]).join(" ; "),
+      a.s.map(x => x.join(" ")).join(" ; "), substitutionPossible(a.c) ? "oui" : "non", TR.revenus[a.c]?.[0] ?? "", a.xy[0], a.xy[1], "", "", ""]);
+  } else if (renderRank.epci) {
     entete = ["Code EPCI", "EPCI", titre, "Communes"];
     data = lignes.map(r => [r.id, r.nom, r.txt, EPCI[r.id].communes.length]);
   } else {
@@ -1216,7 +1350,9 @@ function choisirTheme(id) {
   const seg = document.getElementById("segMode");
   seg.innerHTML = t.modes.map(m => `<button data-v="${m}" aria-pressed="${m === state.mode}">${INDICATEURS[m].label}</button>`).join("");
   brancherSeg("segMode", "mode", () => { state.filtre = false; state.cat = null; });
+  if (t.modes[0] !== "antennes") state.antenne = null;
   recolor();
+  if (state.sel) rendrePanneau();   // le panneau d'une commune dépend du thème
 }
 function brancherSeg(id, key, after) {
   document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
@@ -1237,6 +1373,7 @@ function choisirTerritoire(v) {
   state.terr = v;
   document.getElementById("territoire").value = v;
   document.getElementById("search").value = "";
+  state.antenne = null;
   remplirRecherche(); majContour(); renderHeader();
   if (state.sel && !dansTerritoire(state.sel)) select(null);
   else if (state.sel) renderCommune(state.sel);
@@ -1278,7 +1415,8 @@ function preparer(conso, tea, transition, electricite, epci, cre) {
 }
 const charger = f => fetch(f).then(r => { if (!r.ok) throw new Error(f + " : " + r.status); return r.json(); });
 const reseaux = COUCHES.filter(l => l.fichier);
-Promise.all(["communes", "conso", "tea", "transition", "electricite", "epci", "cre"].map(n => charger(`data/${n}.json`)).concat(reseaux.map(l => charger(l.fichier)))).then(([geo, conso, tea, transition, electricite, epci, cre, ...lignes]) => {
+Promise.all(["communes", "conso", "tea", "transition", "electricite", "epci", "cre", "antennes"].map(n => charger(`data/${n}.json`)).concat(reseaux.map(l => charger(l.fichier)))).then(([geo, conso, tea, transition, electricite, epci, cre, ant, ...lignes]) => {
+  ANT = ant; ANT.parCommune = Object.fromEntries(d3.group(ant.antennes, a => a.c));
   preparer(conso, tea, transition, electricite, epci, cre);
   renderHeader(); buildMap(geo);
   reseaux.forEach((l, i) => l.path = lignesEnChemin(lignes[i]));
@@ -1294,7 +1432,7 @@ Promise.all(["communes", "conso", "tea", "transition", "electricite", "epci", "c
   const yr = document.getElementById("year");
   yr.oninput = () => { state.year = +yr.value; document.getElementById("yearOut").textContent = yr.value; recolor(); };
   document.getElementById("search").onchange = e => { const c = communeParNom[e.target.value.trim().toLowerCase()]; if (c) select(c, true); };
-  const redessiner = () => { recolor(); state.sel ? renderCommune(state.sel) : renderTerritoire(); if (document.getElementById("fiche").open) rendreFiche(); };
+  const redessiner = () => { recolor(); rendrePanneau(); if (document.getElementById("fiche").open) rendreFiche(); };
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redessiner);
   new MutationObserver(redessiner).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   new ResizeObserver(drawCouches).observe(document.getElementById("mapbox"));

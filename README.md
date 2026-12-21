@@ -46,6 +46,7 @@ scripts/           chaîne de construction, lancée dans l'ordre par construire.
   06_transition.py     biométhane, chaleur, revenus → carte/data/transition.json (Python seul)
   07_electricite.py    électricité, logements, EPCI → carte/data/electricite.json, epci.json (Python seul)
   08_criteres_cre.py   critères de la CRE → carte/data/cre.json, natran.json, reseau_autres.json (Python seul)
+  09_antennes.py       antennes du réseau à étudier → carte/data/antennes.json (Python seul, ~3 min)
 qgis/              GeoPackage et fichier de couches générés (glisser le .qlr dans QGIS)
 carte/             la carte web : index.html, style.css, app.js, data/
 build/             fichiers intermédiaires (géométries simplifiées), supprimable
@@ -73,6 +74,10 @@ Dockerfile, compose.yaml   environnement Docker (carte + construction)
 | `sites-injection-biomethane-alsace.csv` | GRDF, registre des sites d'injection |
 | `gaz-renouvelable-prospectif-epci.csv` | NaTran via ODRÉ, projets de biométhane inscrits au registre par EPCI |
 | `industries-gaz-non-substituable.csv` | Base SIRENE (API Recherche d'entreprises) : NAF 20, 23, 24, 20 salariés et plus |
+| `adresses-67.csv.gz`, `adresses-68.csv.gz` | Base adresse nationale (20 Mo, non versionnés) |
+| `gaz-adresse-alsace.csv` | SDES, gaz consommé à l'adresse : professionnels, immeubles d'au moins 10 logements ou plus de 200 MWh |
+| `stations-gnv-alsace.csv` | ODRÉ, stations GNV publiques |
+| `ecoles-alsace.csv`, `ehpad-alsace.csv` | Annuaire de l'éducation ; FINESS (catégorie 500) |
 
 Les fichiers ajoutés pour les critères de la CRE se rafraîchissent avec `python3 scripts/00_telecharger.py`
 (ou `… 00_telecharger.py logements reseau_ore` pour les deux fichiers non versionnés). Sans eux,
@@ -167,6 +172,22 @@ La carte les reprend ainsi :
   critères, pour n'importe quel indicateur.
 - La **fiche** de chaque commune contient la grille de la CRE, critère par critère, avec ce qui reste
   à demander au gestionnaire.
+
+## Antennes à étudier
+
+Le thème **Antennes** applique le cadrage « décision à court terme » du SGPE et de la DGEC (méthodologie #1,
+novembre 2026, d'après AMORCE) : pour un point du réseau, on examine tout ce qui se trouve en aval.
+
+- `scripts/09_antennes.py` reconstitue le réseau à partir des tracés, repère les conduites uniques, puis garde les
+  plus grandes portions de 500 m à 5 km, dans une seule commune et sans usage à conserver localisé. Les seuils sont
+  en tête de fichier.
+- Réglages du volet : mètres de réseau par adresse (20 par défaut) et inclusion des antennes à vérifier. Les motifs
+  de vérification sont dans `RESERVES` (`app.js`).
+- L'export du classement contient des colonnes vides à faire remplir par le gestionnaire (matériau, renouvellement,
+  clients).
+- **Limites** : sens d'alimentation supposé, clients réels inconnus, consommation des maisons non publiée, ni
+  matériau ni âge. Le bilan économique (CED) n'est pas calculé. Ce sont des pistes d'étude, pas des candidates.
+- Sans les fichiers non versionnés, le script conserve `antennes.json` tel quel.
 
 ## Couleurs
 

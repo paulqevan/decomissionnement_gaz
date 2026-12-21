@@ -11,6 +11,7 @@ import gzip
 import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -109,6 +110,51 @@ def industries(sortie):
     print(f"  {len(lignes)} établissements")
 
 
+EDUCATION = "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets"
+BAN = "https://adresse.data.gouv.fr/data/ban/adresses/latest/csv"
+SDES_ADRESSE = ("https://www.data.gouv.fr/api/1/datasets/donnees-locales-de-consommation-delectricite-et-de-gaz-naturel"
+                "-et-de-chaleur-et-de-froid-adresse-a-partir-de-2018/")
+FINESS = "https://www.data.gouv.fr/api/1/datasets/finess-extraction-du-fichier-des-etablissements/"
+
+
+def table(sortie, lignes):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=list(lignes[0]), delimiter=";")
+    w.writeheader(); w.writerows(lignes)
+    ecrire(sortie, buf.getvalue().encode("utf-8"))
+    print(f"  {len(lignes)} lignes")
+
+
+def ecoles(sortie):
+    """Écoles, collèges et lycées ouverts, avec leur position."""
+    q = {"where": 'code_departement in ("067","068") and etat="OUVERT" and type_etablissement in ("Ecole","Collège","Lycée")', "delimiter": ";"}
+    brut = lire(f"{EDUCATION}/fr-en-annuaire-education/exports/csv?" + urllib.parse.urlencode(q)).decode("utf-8-sig")
+    table(sortie, [{"nom": r["nom_etablissement"], "type": r["type_etablissement"], "code_insee": r["code_commune"],
+                    "latitude": r["latitude"], "longitude": r["longitude"]} for r in csv.DictReader(io.StringIO(brut), delimiter=";")])
+
+
+def ehpad(sortie):
+    """EHPAD du fichier FINESS (catégorie 500), positions en Lambert-93."""
+    url = next(r["url"] for r in json.loads(lire(FINESS))["resources"] if "cs1100507" in r["url"] and r["url"].endswith(".csv"))
+    etab, pos = {}, {}
+    for r in csv.reader(io.StringIO(lire(url).decode("utf-8", "replace")), delimiter=";"):
+        if r[0] == "structureet" and r[13] in ("67", "68") and r[18] == "500":
+            etab[r[1]] = r
+        elif r[0] == "geolocalisation" and r[1] in etab:
+            pos[r[1]] = r
+    table(sortie, [{"nom": e[4] or e[3], "code_insee": e[13] + e[12], "x": pos[k][2], "y": pos[k][3]} for k, e in etab.items() if k in pos and pos[k][2]])
+
+
+def gaz_adresse(sortie):
+    """Gaz consommé à l'adresse (SDES) : bâtiments professionnels, immeubles d'au moins 10 logements ou plus de 200 MWh."""
+    fiche = json.loads(lire(SDES_ADRESSE))
+    r = max((r for r in fiche["resources"] if "gaz naturel" in r["title"] and r["format"] == "csv"), key=lambda r: re.findall(r"20\d\d", r["title"])[-1])
+    table(sortie, [{"annee": x["ANNEE"], "code_insee": x["CODE_IRIS"][:5], "adresse": x["BAN_ADRESSE"] or x["ADRESSE"], "niveau": x["BAN_NIVEAU"],
+                    "qualite": x["BAN_QUALITE"], "latitude": x["BAN_LATITUDE"], "longitude": x["BAN_LONGITUDE"], "secteur": x["CODE_GRAND_SECTEUR"],
+                    "naf": x["CODE_SECTEUR_NAF2_CODE"], "mwh": x["CONSO"], "pdl": x["PDL"]}
+                   for x in csv.DictReader(io.StringIO(lire(r["url"]).decode("utf-8-sig")), delimiter=";") if x["CODE_IRIS"][:2] in ("67", "68")])
+
+
 SOURCES_OUVERTES = {
     "densite": ("grille_densite_7_niveaux_2024.xlsx", lambda f: ecrire(f, lire(f"{INSEE}/6439600/grille_densite_7_niveaux_2024.xlsx"))),
     # 87 Mo, non versionné : fichier détail des logements du recensement 2022, zone C (Grand Est, Pays de la Loire, Bretagne)
@@ -120,6 +166,13 @@ SOURCES_OUVERTES = {
     "registre": ("sites-injection-biomethane-alsace.csv", lambda f: ecrire(f, opendatasoft(GRDF, "les-sites-dinjection-de-biomethane-en-france", "csv", f"code_dep in {ALSACE}"))),
     "prospectif": ("gaz-renouvelable-prospectif-epci.csv", lambda f: ecrire(f, opendatasoft(ODRE, "prod-igr-prosp-epci-grtgaz", "csv", f"code_departement in {ALSACE}", "epci_code,epci_name,nb_id_projet,export"))),
     "industries": ("industries-gaz-non-substituable.csv", industries),
+    # antennes du réseau (09_antennes.py) ; adresses : 20 Mo, non versionnées
+    "adresses67": ("adresses-67.csv.gz", lambda f: ecrire(f, lire(f"{BAN}/{f}"))),
+    "adresses68": ("adresses-68.csv.gz", lambda f: ecrire(f, lire(f"{BAN}/{f}"))),
+    "gnv": ("stations-gnv-alsace.csv", lambda f: ecrire(f, opendatasoft(ODRE, "stations-gnv", "csv", 'departement in ("Bas-Rhin","Haut-Rhin")'))),
+    "ecoles": ("ecoles-alsace.csv", ecoles),
+    "gaz_adresse": ("gaz-adresse-alsace.csv", gaz_adresse),
+    "ehpad": ("ehpad-alsace.csv", ehpad),
 }
 
 if __name__ == "__main__":
