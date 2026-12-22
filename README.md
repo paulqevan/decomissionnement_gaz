@@ -107,38 +107,50 @@ Le total TEA est à périmètre constant, comme celui de l'Alsace.
 
 ## Organisation de l'interface
 
-La page se lit de gauche à droite, comme dans QGIS : volet des thèmes et des couches, carte, commune.
+La page se lit de gauche à droite : volet des thèmes et des couches, carte, commune. Ces trois colonnes ont la
+hauteur de la fenêtre ; le volet et le panneau défilent à l'intérieur.
 
-- **Barre du haut** : ce qui délimite la zone (territoire, échelle, recherche d'une commune). Son
-  premier bouton masque le volet de gauche pour agrandir la carte.
-- **Volet de gauche, Thèmes** (`THEMES` dans `carte/app.js`) : chaque thème pose une question
-  (`question`) ; le thème actif se déplie sur ses indicateurs et sur leurs réglages (secteur, année,
-  filtre, critères de la grille). Un seul indicateur colore la carte à la fois.
-- **Volet de gauche, Couches** (`COUCHES`) : elles se superposent librement. Chaque thème coche les plus
-  utiles. La légende d'une couche apparaît sous sa case quand elle est affichée.
-- **Carte** : son titre, la phrase de lecture au-dessus, la légende des couleurs en dessous.
-- **Panneau de droite** : l'essentiel d'une commune ou d'un territoire.
-- **Fiche** : le bouton du panneau ouvre la fiche complète, prévue pour tenir sur une page A4.
-  Elle s'imprime toujours en mode jour (`imprimerFiche()`, règles `@media print` de `style.css`).
+- **Barre du haut** : volet, territoire, échelle (commune ou EPCI), recherche, plein écran, mode nuit.
+- **Chiffres du territoire** : évolutions et longueur de réseau, recalculées pour le territoire choisi.
+- **Volet, Thèmes** (`THEMES` dans `carte/app.js`) : le thème actif se déplie sur ses indicateurs et leurs
+  réglages. Un seul indicateur colore la carte à la fois.
+- **Volet, Couches** (`COUCHES`) : elles se superposent librement. Leur légende apparaît sous la case cochée.
+  « Réinitialiser la carte » revient à la vue de départ.
+- **Panneau de droite** : l'essentiel d'une commune, d'une antenne ou d'un territoire. Il ouvre la fiche complète,
+  prévue pour une page A4 et toujours imprimée en mode jour.
+- **Sous la carte** : classement et export CSV, sites de biométhane, méthode et sources.
 
-Sous 1180 px de large, le panneau passe sous la carte ; sous 900 px, le volet est replié au départ.
+**Plein écran** : il garde la barre, le volet et la carte ; le panneau s'ouvre quand une commune est choisie. Si le
+navigateur refuse le plein écran, la carte occupe toute la fenêtre.
+
+**Raccourcis** : `F` plein écran, `/` recherche, `Échap` quitte le plein écran puis la commune.
+
+**Partage** : l'adresse de la page garde le thème, l'indicateur, le territoire, l'échelle et la commune.
+
+Sous 1100 px de large, le panneau passe sous la carte ; sous 900 px, le volet est replié au départ.
+
+**Rédaction** : phrases courtes, une par idée, sans tiret cadratin ni point médian. Les explications longues vont dans
+« Méthode et sources ».
+
+**Mise en ligne** : après une modification de `app.js` ou de `style.css`, augmenter le numéro `?v=` dans `index.html`,
+sinon les navigateurs gardent l'ancienne version.
 
 ## Lire un décommissionnement
 
 Chaque fiche commune répond à trois questions dans le bloc « Pour décider ». Les seuils sont des
 constantes en haut de `carte/app.js`. Ce sont des repères de lecture, pas des critères réglementaires.
 
-- **Ancrage** : un site de biométhane qui injecte plus que sa commune ne consomme a besoin du
+- **Usages durables** : un site de biométhane qui injecte plus que sa commune ne consomme a besoin du
   réseau pour évacuer son gaz (losange plein sur la carte, en tête de la liste des sites). Un
   réseau de chaleur produisant au moins 50 % de sa chaleur au gaz ancre aussi le réseau.
-- **Substitution** : réseaux de chaleur produisant moins de 50 % au gaz et desservant au moins
+- **Alternatives** : réseaux de chaleur produisant moins de 50 % au gaz et desservant au moins
   3 clients, zones de développement prioritaire et projets. L'indicateur « Réseau de chaleur possible »
   affiche le gaz des logements et du tertiaire de ces communes : c'est un maximum.
-- **Accompagnement** : revenu médian de la commune, repère à 23 000 € par an.
+- **Ménages** : revenu médian de la commune, repère à 23 000 € par an.
 
 Le thème **Synthèse** résume ces lectures en un profil par commune (`calculerProfil()`) : le premier
 qui s'applique parmi réseau ancré, ménages à accompagner, substitution possible, réseau peu sollicité
-et à suivre. La partie « Méthode et limites » de la carte détaille les règles.
+et à suivre. La partie « Méthode et sources » de la carte détaille les règles.
 
 **Gaz et électricité** : le thème Alternatives compare les consommations résidentielles. Un report
 est signalé quand le gaz recule d'au moins 5 % et l'électricité progresse d'au moins 1 %, pour au
@@ -163,7 +175,7 @@ La carte les reprend ainsi :
 | 3. Réseau de chaleur au gaz | réseaux dont le mix comprend du gaz | France Chaleur Urbaine |
 | 4. Position sur le réseau | longueur par gestionnaire, pression (Vialis), densité et réseau par client tous gestionnaires | Agence ORE |
 | 5. Énergie de substitution | chaleur, logements au gaz par type (maison, collectif, chaudière d'immeuble), propriétaires | FCU, INSEE |
-| 6. Équilibre économique | non publié : à demander au concessionnaire | — |
+| 6. Équilibre économique | non publié : à demander au concessionnaire | non repris |
 
 - Thème **Usages durables** : nombre d'usages des critères 1 à 3 par commune (0 à 3), et grille de densité.
 - Thème **Ciblage** : la grille. Une commune avec un usage durable (ou un site raccordé au transport)

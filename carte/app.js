@@ -10,15 +10,17 @@ const stable = (v, f) => f.format(Math.abs(v)) === "0";
 const pct = (v, f = fmt0) => (stable(v, f) ? "" : v > 0 ? "+" : "−") + f.format(Math.abs(v)) + " %";
 // évolution affichée : flèche + signe + couleur (rouge = baisse, vert = hausse), partout le même codage
 function evo(v, f = fmt0) {
-  if (v == null) return "—";
+  if (v == null) return ND;
   if (stable(v, f)) return `<span class="evo">= ${pct(v, f)}</span>`;
   return `<span class="evo ${v < 0 ? "down" : "up"}">${v < 0 ? "▼" : "▲"} ${pct(v, f)}</span>`;
 }
+const ND = `<span class="nd" title="Donnée non disponible">n.d.</span>`;
 const pluriel = (n, mot) => `${fmt0.format(n)} ${mot}${n > 1 ? "s" : ""}`;
 
 /* Repères de lecture : ce ne sont pas des critères réglementaires */
 const SEUIL_CLASSEMENT = 5000;    // MWh par an : écarte les petits volumes, où les pourcentages n'ont pas de sens
-const NB_CLASSEMENT = 12;
+const NB_CLASSEMENT = 12;          // lignes affichées au départ ; « Afficher plus » en ajoute 30
+let nbLignes = NB_CLASSEMENT;
 const CHALEUR_SURTOUT_GAZ = 50;   // % de gaz dans la production : au-delà, le réseau de chaleur dépend du gaz
 const CHALEUR_MIN_CLIENTS = 3;    // en dessous, réseau dédié à un site, pas une solution pour un quartier
 const REVENU_MODESTE = 23000;     // € par an : environ les 10 % de communes alsaciennes les plus modestes
@@ -86,6 +88,7 @@ const CRITERES = [
   { id: "revenus", label: "Ménages en capacité d'investir", aide: `revenu médian d'au moins ${fmt0.format(REVENU_MODESTE)} €`, actif: false, test: c => TR.revenus[c]?.[0] >= REVENU_MODESTE },
   { id: "rural", label: "Commune rurale ou périurbaine", aide: "niveaux 4 à 7 de la grille INSEE : plus de bouts d'antenne", actif: false, test: c => CRE[c]?.d >= 4 },
 ];
+CRITERES.forEach(k => k.defaut = k.actif);
 const ciblage = { ecarter: true };
 
 const state = { terr: "alsace", echelle: "commune", theme: "synthese", mode: "profil", sect: "tot", year: 2025, sel: null, antenne: null, filtre: false, cat: null, fiche: undefined };
@@ -264,128 +267,128 @@ const reseauEPCI = e => e.communes.map(c => reseauGRDF(c, iAnnee())).filter(Bool
 const INDICATEURS = {
   profil: {
     label: "Profil des communes", unite: "", vide: "Pas de gaz distribué connu", categories: PROFILS,
-    titre: () => "Profil des communes au regard du réseau de gaz",
-    lecture: () => `<b>Chaque couleur résume la situation d'une commune.</b> Cliquez sur un profil dans la légende pour l'isoler. C'est une aide à la lecture, pas une décision.`,
+    titre: () => "Profil des communes",
+    lecture: () => "Une couleur par situation. Le détail apparaît au survol.",
     valeur: c => PROFIL[c]?.id ?? null, texte: v => profilDe(v).label, motif: c => PROFIL[c]?.motif,
     classement: {
-      titre: () => state.cat ? profilDe(state.cat).label : "Les communes au gaz, de la plus grosse consommation à la plus petite",
-      note: () => state.cat ? profilDe(state.cat).aide : "Choisissez un profil dans la légende de la carte pour filtrer cette liste.",
+      titre: () => state.cat ? profilDe(state.cat).label : "Communes au gaz, de la plus grosse consommation à la plus petite",
+      note: () => state.cat ? profilDe(state.cat).aide : "",
       ordre: -1, garder: (c, v) => !state.cat || v === state.cat, tri: c => total(c, 6) || 0,
-      detail: c => [profilDe(PROFIL[c].id).label, PROFIL[c].motif].filter(Boolean).join(" · "), court: gwh, montre: c => gwh(total(c, 6) || 0),
+      detail: c => [profilDe(PROFIL[c].id).label, PROFIL[c].motif].filter(Boolean).join(". "), court: gwh, montre: c => gwh(total(c, 6) || 0),
     },
   },
   evol: {
     label: "Évolution depuis 2019", secteurs: true, unite: "%", vide: "Pas de donnée fiable",
-    titre: () => `Évolution ${state.sect === "tot" ? "de la consommation" : "— " + SECT[state.sect].toLowerCase()}, 2019-21 → 2023-25`,
+    titre: () => `Évolution de la consommation de gaz${nomSecteur()}`,
     seuils: [-30, -15, -5, 5, 15, 30], couleurs: ["--d-3", "--d-2", "--d-1", "--d0", "--d1", "--d2", "--d3"],
     graduations: ["−30", "−15", "−5", "+5", "+15", "+30"], bornes: ["▼ Baisse", "Hausse ▲"],
-    lecture: () => `<b>Rouge : la consommation a baissé. Vert : elle a augmenté.</b> Plus la couleur est foncée, plus l'écart entre 2019-2021 et 2023-2025 est important.`,
+    lecture: () => "En rouge, la consommation baisse. En vert, elle augmente. Moyenne 2023-2025 comparée à 2019-2021.",
     valeur: c => CONSO[c]?.s ? CONSO[c].e?.[state.sect] ?? null : null, texte: pct,
     agreg: e => state.sect === "tot" ? evolution(totaux(e.serie)) : evolSecteur(e.communes, state.sect),
     note: c => CONSO[c]?.f && state.sect !== "tot" ? "Répartition par secteur incertaine" : null,
     classement: {
       titre: () => state.sect === "R" ? "Où le chauffage au gaz recule le plus" : `Où le gaz recule le plus${nomSecteur()}`,
-      note: () => `Évolution de la consommation${nomSecteur()}, moyenne 2023-2025 comparée à 2019-2021. Communes consommant au moins ${fmt0.format(SEUIL_CLASSEMENT / 1000)} GWh par an${nomSecteur()}.`,
+      note: () => `Moyenne 2023-2025 comparée à 2019-2021. Communes d'au moins ${fmt0.format(SEUIL_CLASSEMENT / 1000)} GWh par an${nomSecteur()}.`,
       ordre: 1, garder: (c, v) => v < 0 && moyennePeriode(c, P1) >= SEUIL_CLASSEMENT,
-      detail: c => `${gwh(moyennePeriode(c, P1))} → ${gwh(moyennePeriode(c, P2))} par an`, court: evo,
+      detail: c => `${gwh(moyennePeriode(c, P1))} puis ${gwh(moyennePeriode(c, P2))} par an`, court: evo,
     },
   },
   conso: {
     label: "Consommation annuelle", secteurs: true, annee: true, unite: "GWh", vide: "Pas de gaz distribué connu",
-    titre: () => `Consommation ${state.sect === "tot" ? "totale" : SECT[state.sect].toLowerCase()} en ${state.year}`,
+    titre: () => `Consommation de gaz${nomSecteur()} en ${state.year}`,
     seuils: [1000, 5000, 20000, 100000], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["1", "5", "20", "100"],
     seuilsEPCI: [50000, 100000, 250000, 500000], graduationsEPCI: ["50", "100", "250", "500"],
     bornes: ["Faible", "Forte"],
-    lecture: () => `<b>Plus le bleu est foncé, plus le territoire consomme de gaz</b>${nomSecteur()} en ${state.year}.`,
+    lecture: () => "Plus le bleu est foncé, plus la consommation est forte.",
     valeur: c => sectVal(c, state.sect, iAnnee()), texte: gwh, agreg: somme,
     classement: {
       titre: () => `Qui consomme le plus de gaz${nomSecteur()} en ${state.year}`,
-      note: () => `Volumes de gaz distribué${nomSecteur()} en ${state.year}, hors réseau de transport.`,
+      note: () => "Hors réseau de transport.",
       ordre: -1, garder: (c, v) => v > 0, detail: c => META[c][2], court: gwh,
     },
   },
   densite: {
     label: "Gaz par mètre, GRDF par année", annee: true, unite: "MWh/m", vide: "Hors réseau GRDF",
-    titre: () => `Gaz GRDF acheminé par mètre de réseau en ${state.year}`,
+    titre: () => `Gaz acheminé par mètre de réseau GRDF en ${state.year}`,
     seuils: [0.3, 0.45, 0.6, 1], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["0,3", "0,45", "0,6", "1"],
     bornes: ["Peu utilisé", "Très utilisé"],
-    lecture: () => `<b>Plus le bleu est clair, moins le réseau est utilisé :</b> il achemine peu de gaz pour sa longueur (${state.year}).`,
+    lecture: () => "Plus le bleu est clair, moins le réseau est utilisé.",
     valeur: densite, texte: v => fmt2.format(v) + " MWh par mètre de réseau", note: notePartiel,
     agreg: e => { const g = reseauEPCI(e); return g.length ? d3.sum(g, x => x.mwh) / d3.sum(g, x => x.m) : null; },
     filtre: { label: "Seulement les réseaux peu utilisés (≤ 0,5 MWh/m)", garder: v => v <= DENSITE_FAIBLE },
     classement: {
       titre: () => `Où le réseau GRDF est le moins utilisé en ${state.year}`,
-      note: () => `Gaz GRDF acheminé par mètre de réseau en ${state.year}. Communes avec plus de 500 m de réseau et données complètes.`,
+      note: () => "Communes de plus de 500 m de réseau, données complètes.",
       ordre: 1, garder: c => !notePartiel(c),
       detail: c => `${fmt1.format(META[c][3])} km de réseau`, court: v => fmt2.format(v) + " MWh/m",
     },
   },
   lineaire: {
     label: "Réseau par client, GRDF par année", annee: true, unite: "m", vide: "Hors réseau GRDF",
-    titre: () => `Mètres de réseau GRDF par point de livraison en ${state.year}`,
+    titre: () => `Réseau GRDF par client en ${state.year}`,
     seuils: [25, 35, 45, 60], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["25", "35", "45", "60"],
     bornes: ["Court", "Long"],
-    lecture: () => `<b>Plus le bleu est foncé, plus il faut de réseau pour desservir un client</b> (${state.year}).`,
+    lecture: () => "Plus le bleu est foncé, plus il faut de réseau pour desservir un client.",
     valeur: lineaire, texte: v => fmt0.format(v) + " m de réseau par client", note: notePartiel,
     agreg: e => { const g = reseauEPCI(e); return g.length ? d3.sum(g, x => x.m) / d3.sum(g, x => x.n) : null; },
     classement: {
       titre: () => `Où il faut le plus de réseau par client en ${state.year}`,
-      note: () => `Mètres de réseau GRDF par point de livraison en ${state.year}. Communes avec plus de 500 m de réseau et données complètes.`,
+      note: () => "Communes de plus de 500 m de réseau, données complètes.",
       ordre: -1, garder: c => !notePartiel(c),
-      detail: c => `${pluriel(reseauGRDF(c, iAnnee()).n, "client")} · ${fmt1.format(META[c][3])} km`, court: v => fmt0.format(v) + " m",
+      detail: c => `${pluriel(reseauGRDF(c, iAnnee()).n, "client")}, ${fmt1.format(META[c][3])} km`, court: v => fmt0.format(v) + " m",
     },
   },
   electricite: {
     label: "Report vers l'électricité", unite: "%", vide: "Série non comparable",
-    titre: () => "Évolution de l'électricité des logements, 2019-21 → 2023-25",
+    titre: () => "Évolution de l'électricité des logements",
     seuils: [-10, -5, -2, 2, 5, 10], couleurs: ["--d-3", "--d-2", "--d-1", "--d0", "--d1", "--d2", "--d3"],
     graduations: ["−10", "−5", "−2", "+2", "+5", "+10"], bornes: ["▼ Baisse", "Hausse ▲"],
-    lecture: () => `<b>Vert : l'électricité des logements progresse. Rouge : elle recule.</b> Là où le vert côtoie un gaz en baisse, un report vers l'électricité est possible.`,
+    lecture: () => "En vert, l'électricité progresse. En rouge, elle recule. Une hausse là où le gaz baisse peut signaler un report.",
     valeur: evolElec, texte: v => pct(v) + " d'électricité dans les logements",
     agreg: e => comparaison(e.communes)?.elec ?? null,
     classement: {
       titre: () => "Où l'électricité prend peut-être le relais du gaz",
-      note: () => `Communes où le gaz des logements recule d'au moins ${-REPORT_RECUL_GAZ} % pendant que leur électricité progresse d'au moins ${REPORT_HAUSSE_ELEC} %, à partir de ${fmt0.format(REPORT_MIN_GAZ / 1000)} GWh de gaz par an. C'est un indice, pas une preuve. Triées selon l'électricité gagnée.`,
+      note: () => `Gaz des logements en recul d'au moins ${-REPORT_RECUL_GAZ} % et électricité en hausse d'au moins ${REPORT_HAUSSE_ELEC} %, à partir de ${fmt0.format(REPORT_MIN_GAZ / 1000)} GWh de gaz par an. Indice à confirmer. Tri selon l'électricité gagnée.`,
       ordre: -1, garder: c => reportVisible(GE[c]), tri: c => GE[c].e2 - GE[c].e1,
-      detail: c => `Gaz ${gwh(GE[c].g1 - GE[c].g2)} en moins · électricité ${gwh(GE[c].e2 - GE[c].e1)} en plus par an`, court: evo,
+      detail: c => `Gaz ${gwh(GE[c].g1 - GE[c].g2)} en moins, électricité ${gwh(GE[c].e2 - GE[c].e1)} en plus par an`, court: evo,
     },
   },
   chaleur: {
     label: "Réseau de chaleur possible", annee: true, unite: "GWh", vide: "Pas de réseau de chaleur utilisable ou pas de gaz",
-    titre: () => `Gaz des logements et du tertiaire en ${state.year}, là où un réseau de chaleur existe ou est prévu`,
+    titre: () => `Gaz remplaçable par un réseau de chaleur en ${state.year}`,
     seuils: [1000, 5000, 20000, 100000], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["1", "5", "20", "100"],
     seuilsEPCI: [5000, 20000, 100000, 300000], graduationsEPCI: ["5", "20", "100", "300"],
     bornes: ["Faible", "Fort"],
-    lecture: () => `<b>Les communes en bleu ont un réseau de chaleur, une zone prioritaire ou un projet.</b> Plus le bleu est foncé, plus il y a de gaz à remplacer dans les logements et le tertiaire. C'est un maximum, pas un objectif.`,
+    lecture: () => "En bleu, les communes avec un réseau de chaleur, une zone prioritaire ou un projet. Plus le bleu est foncé, plus il y a de gaz à remplacer.",
     valeur: c => { if (!substitutionPossible(c)) return null; const v = gazBatiments(c); return v > 0 ? v : null; }, texte: v => gwh(v) + " de gaz dans les bâtiments", agreg: somme,
     classement: {
       titre: () => "Où un réseau de chaleur peut remplacer le plus de gaz",
-      note: () => `Gaz des logements et du tertiaire en ${state.year}. Sont exclus les réseaux surtout alimentés au gaz et ceux qui desservent moins de ${CHALEUR_MIN_CLIENTS} clients.`,
+      note: () => `Volume maximal, logements et tertiaire. Hors réseaux surtout alimentés au gaz ou de moins de ${CHALEUR_MIN_CLIENTS} clients.`,
       ordre: -1, garder: () => true,
       detail: c => {
         const h = chaleurDe(c), n = h.reseaux.filter(chaleurUtile).length;
-        return [n ? `${n} réseau${n > 1 ? "x" : ""}` : "", h.zone ? "zone prioritaire" : "", h.projets.length ? "projet en cours" : ""].filter(Boolean).join(" · ");
+        return [n ? `${n} réseau${n > 1 ? "x" : ""}` : "", h.zone ? "zone prioritaire" : "", h.projets.length ? "projet en cours" : ""].filter(Boolean).join(", ");
       },
       court: gwh,
     },
   },
   ciblage: {
     label: "Grille de ciblage", unite: "", vide: "Pas de gaz distribué connu", categories: () => categoriesCiblage(),
-    titre: () => "Communes candidates à une première expérimentation",
-    lecture: () => `<b>Plus le bleu est foncé, plus la commune réunit de critères favorables à un repli du gaz</b>, parmi ceux cochés dans le volet des thèmes. ${ciblage.ecarter ? "Les communes grises ont un usage durable du gaz et sont écartées." : ""} C'est une aide pour hiérarchiser l'analyse, pas une décision.`,
+    titre: () => "Communes à étudier en premier pour un repli du gaz",
+    lecture: () => `Plus le bleu est foncé, plus la commune réunit de critères favorables.${ciblage.ecarter ? " En gris, les communes écartées car le gaz y a un usage durable." : ""}`,
     valeur: scoreCiblage, texte: v => catDe(v).label,
-    motif: c => scoreCiblage(c) < 0 ? [...usagesCRE(c).map(u => u.texte), ...(CONSO[c]?.t?.[6] > 0 ? ["site industriel raccordé au transport"] : [])].join(" · ") : criteresRemplis(c).map(k => k.label).join(" · "),
+    motif: c => scoreCiblage(c) < 0 ? [...usagesCRE(c).map(u => u.texte), ...(CONSO[c]?.t?.[6] > 0 ? ["site industriel raccordé au transport"] : [])].join(" ; ") : criteresRemplis(c).map(k => k.label).join(", "),
     classement: {
-      titre: () => state.cat != null ? catDe(state.cat).label : "Les communes qui réunissent le plus de critères favorables",
-      note: () => `Critères cochés : ${CRITERES.filter(k => k.actif).map(k => k.label.toLowerCase()).join(", ") || "aucun"}. À score égal, la plus grosse consommation d'abord. Le bouton « Exporter » donne la liste complète avec tous les critères.`,
+      titre: () => state.cat != null ? catDe(state.cat).label : "Communes qui réunissent le plus de critères favorables",
+      note: () => `Critères : ${CRITERES.filter(k => k.actif).map(k => k.label.toLowerCase()).join(", ") || "aucun"}. À score égal, la plus grosse consommation d'abord.`,
       ordre: -1, garder: (c, v) => state.cat != null ? v === state.cat : v > 0, tri: c => scoreCiblage(c) * 1e9 + (total(c, 6) || 0),
-      detail: c => criteresRemplis(c).map(k => k.label).join(" · ") || "Aucun critère rempli", court: v => v < 0 ? "écartée" : `${v} / ${CRITERES.filter(k => k.actif).length}`,
+      detail: c => criteresRemplis(c).map(k => k.label).join(", ") || "Aucun critère rempli", court: v => v < 0 ? "écartée" : `${v} / ${CRITERES.filter(k => k.actif).length}`,
     },
   },
   antennes: {
     label: "Antennes à étudier", unite: "km", vide: "Pas de réseau, ou tracé non publié",
-    titre: () => "Antennes à étudier : portions reliées au réseau par une seule conduite",
-    lecture: () => `<b>Couper une antenne n'isole personne d'autre.</b> Celles-ci font de 500 m à 5 km, restent dans une commune et n'alimentent aucun usage à conserver connu. <b>Zoomez, puis cliquez sur un tracé</b>, ou partez de la liste sous la carte. Ce sont des pistes à vérifier avec le gestionnaire, pas des candidates à la fermeture.`,
+    titre: () => "Antennes du réseau à étudier",
+    lecture: () => "Une antenne tient au réseau par une seule conduite. Zoomez, puis cliquez sur un tracé. À vérifier avec le gestionnaire.",
     seuils: [.01, 1, 2.5, 5], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["0", "1", "2,5", "5"], bornes: ["Aucune", "Beaucoup de km"],
     seuilsEPCI: [.01, 5, 10, 20], graduationsEPCI: ["0", "5", "10", "20"],
     valeur: kmAntennes, texte: v => v ? fmt1.format(v) + " km d'antennes à étudier" : "Aucune antenne avec ces réglages", agreg: e => { const v = e.communes.map(kmAntennes).filter(x => x != null); return v.length ? d3.sum(v) : null; },
@@ -393,116 +396,116 @@ const INDICATEURS = {
   },
   usages: {
     label: "Nombre d'usages durables", unite: "", vide: "Pas de gaz distribué connu", categories: () => CAT_USAGES,
-    titre: () => "Usages qui nécessitent durablement le réseau, selon les critères de la CRE",
-    lecture: () => `<b>Plus le bleu est foncé, plus la commune cumule d'usages qui ont besoin du réseau sur le long terme</b> : production de biométhane (site ou rebours), industrie chimique, verrière ou métallurgique, réseau de chaleur qui consomme du gaz. Une commune sans usage n'est pas pour autant candidate.`,
-    valeur: nbUsages, texte: v => catDe(v).label, motif: c => usagesCRE(c).map(u => u.texte).join(" · "),
+    titre: () => "Usages durables du réseau de gaz",
+    lecture: () => "Plus le bleu est foncé, plus la commune cumule d'usages durables : biométhane, industrie non substituable, chaleur au gaz.",
+    valeur: nbUsages, texte: v => catDe(v).label, motif: c => usagesCRE(c).map(u => u.texte).join(" ; "),
     classement: {
-      titre: () => state.cat != null ? catDe(state.cat).label : "Les communes où le réseau a un usage durable",
-      note: () => "Critères de l'annexe « Analyses locales » de la CRE (2026). L'industrie est repérée par le gaz consommé en NAF 20, 23 et 24 (Agence ORE, 2023-2025).",
+      titre: () => state.cat != null ? catDe(state.cat).label : "Communes où le réseau a un usage durable",
+      note: () => "Critères de la CRE (2026).",
       ordre: -1, garder: (c, v) => state.cat != null ? v === state.cat : v > 0, tri: c => nbUsages(c) * 1e9 + (total(c, 6) || 0),
-      detail: c => usagesCRE(c).map(u => u.texte).join(" · "), court: v => pluriel(v, "usage"),
+      detail: c => usagesCRE(c).map(u => u.texte).join(" ; "), court: v => pluriel(v, "usage"),
     },
   },
   densinsee: {
     label: "Densité de population (INSEE)", unite: "", vide: "Non classée", categories: () => CAT_DENSITE,
-    titre: () => "Grille communale de densité de l'INSEE (2024)",
-    lecture: () => `<b>Bleu : communes urbaines. Ambre : communes rurales.</b> C'est la segmentation de toutes les analyses de la CRE : les communes rurales ont plus de bouts d'antenne et moins de logements collectifs, mais un réseau souvent plus récent et moins amorti.`,
+    titre: () => "Densité de population",
+    lecture: () => "En bleu, les communes urbaines. En ambre, les communes rurales.",
     valeur: c => CRE[c]?.d ?? null, texte: v => catDe(v).label,
     classement: {
-      titre: () => state.cat != null ? catDe(state.cat).label : "Les communes au gaz, par niveau de densité",
-      note: () => "Grille communale de densité à 7 niveaux de l'INSEE, géographie 2024. Communes au gaz, de la plus grosse consommation à la plus petite.",
+      titre: () => state.cat != null ? catDe(state.cat).label : "Communes au gaz, par niveau de densité",
+      note: () => "Grille de l'INSEE à 7 niveaux (2024), de la plus grosse consommation à la plus petite.",
       ordre: -1, garder: (c, v) => gazDistribue(c) && (state.cat == null || v === state.cat), tri: c => total(c, 6) || 0,
       detail: c => DENSITES[CRE[c].d], court: gwh, montre: c => gwh(total(c, 6) || 0),
     },
   },
   densiteTous: {
     label: "Gaz par mètre, tous gestionnaires", unite: "MWh/m", vide: "Réseau non publié (Gaz de Barr, Caléo, Trois Frontières) ou trop court",
-    titre: () => `Gaz acheminé par mètre de réseau en ${YEARS.at(-1)}, GRDF, R-GDS et Vialis`,
+    titre: () => `Gaz acheminé par mètre de réseau en ${YEARS.at(-1)}`,
     seuils: [0.3, 0.45, 0.6, 1], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["0,3", "0,45", "0,6", "1"],
     bornes: ["Peu utilisé", "Très utilisé"],
-    lecture: () => `<b>Plus le bleu est clair, moins le réseau est utilisé</b>, pour les trois gestionnaires dont le tracé est publié (Agence ORE). C'est le meilleur indice public de l'équilibre recettes-charges de la concession, en attendant les données du concessionnaire.`,
+    lecture: () => "Plus le bleu est clair, moins le réseau est utilisé. GRDF, R-GDS et Vialis.",
     valeur: densiteTous, texte: v => fmt2.format(v) + " MWh par mètre de réseau",
     agreg: e => { const g = e.communes.map(reseauTous).filter(Boolean); return g.length ? d3.sum(g, x => x.mwh) / d3.sum(g, x => x.m) : null; },
     filtre: { label: "Seulement les réseaux peu utilisés (≤ 0,5 MWh/m)", garder: v => v <= DENSITE_FAIBLE },
     classement: {
       titre: () => "Où le réseau de distribution est le moins utilisé",
-      note: () => `Gaz acheminé en ${YEARS.at(-1)} par mètre de réseau, pour GRDF, R-GDS et Vialis. Communes avec plus de 500 m de réseau publié.`,
+      note: () => "GRDF, R-GDS et Vialis, communes de plus de 500 m de réseau.",
       ordre: 1, garder: () => true,
-      detail: c => { const r = reseauTous(c); return `${fmt1.format(r.m / 1000)} km · ${r.grd.join(", ")}`; }, court: v => fmt2.format(v) + " MWh/m",
+      detail: c => { const r = reseauTous(c); return `${fmt1.format(r.m / 1000)} km (${r.grd.join(", ")})`; }, court: v => fmt2.format(v) + " MWh/m",
     },
   },
   lineaireTous: {
     label: "Réseau par client, tous gestionnaires", unite: "m", vide: "Réseau non publié ou trop court",
-    titre: () => `Mètres de réseau par point de livraison en ${YEARS.at(-1)}, GRDF, R-GDS et Vialis`,
+    titre: () => `Réseau par client en ${YEARS.at(-1)}`,
     seuils: [25, 35, 45, 60], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["25", "35", "45", "60"],
     bornes: ["Court", "Long"],
-    lecture: () => `<b>Plus le bleu est foncé, plus il faut de réseau pour desservir un client</b> : c'est là que l'abandon d'une antenne libère le plus de linéaire pour peu de clients.`,
+    lecture: () => "Plus le bleu est foncé, plus il faut de réseau pour desservir un client. GRDF, R-GDS et Vialis.",
     valeur: lineaireTous, texte: v => fmt0.format(v) + " m de réseau par client",
     agreg: e => { const g = e.communes.map(reseauTous).filter(Boolean); return g.length ? d3.sum(g, x => x.m) / d3.sum(g, x => x.n) : null; },
     classement: {
       titre: () => "Où il faut le plus de réseau par client",
-      note: () => `Mètres de réseau par point de livraison en ${YEARS.at(-1)}, pour GRDF, R-GDS et Vialis.`,
+      note: () => "GRDF, R-GDS et Vialis, communes de plus de 500 m de réseau.",
       ordre: -1, garder: () => true,
-      detail: c => { const r = reseauTous(c); return `${pluriel(r.n, "client")} · ${fmt1.format(r.m / 1000)} km`; }, court: v => fmt0.format(v) + " m",
+      detail: c => { const r = reseauTous(c); return `${pluriel(r.n, "client")}, ${fmt1.format(r.m / 1000)} km`; }, court: v => fmt0.format(v) + " m",
     },
   },
   chauffGaz: {
     label: "Logements chauffés au gaz", unite: "%", vide: "Trop peu de logements",
-    titre: () => "Part des résidences principales chauffées au gaz de réseau (2022)",
+    titre: () => "Logements chauffés au gaz en 2022",
     seuils: [10, 25, 40, 55], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["10", "25", "40", "55"],
     bornes: ["Peu", "Beaucoup"],
-    lecture: () => `<b>Plus le bleu est foncé, plus les ménages dépendent du gaz pour se chauffer</b> : c'est le nombre de foyers à accompagner en cas de repli.`,
+    lecture: () => "Plus le bleu est foncé, plus les ménages se chauffent au gaz.",
     valeur: c => pctLog(c, "g"), texte: v => fmt0.format(v) + " % des logements chauffés au gaz",
     agreg: e => { const l = e.communes.map(c => CRE[c]?.log).filter(Boolean), rp = d3.sum(l, x => x.rp); return rp ? 100 * d3.sum(l, x => x.g) / rp : null; },
     classement: {
       titre: () => "Où le plus de logements sont chauffés au gaz",
-      note: () => "Combustible principal des résidences principales, recensement 2022 (fichier détail INSEE, estimation pondérée). Communes d'au moins 200 logements.",
+      note: () => "Recensement 2022, communes d'au moins 200 logements.",
       ordre: -1, garder: c => CRE[c].log.rp >= 200,
       detail: c => `${fmt0.format(CRE[c].log.g)} logements au gaz sur ${fmt0.format(CRE[c].log.rp)}`, court: v => fmt0.format(v) + " %",
     },
   },
   difficile: {
     label: "Logements difficiles à convertir", unite: "%", vide: "Pas de logement au gaz",
-    titre: () => "Part des logements au gaz en appartement avec chaudière individuelle (2022)",
+    titre: () => "Logements au gaz difficiles à convertir en 2022",
     seuils: [10, 20, 35, 50], couleurs: ["--q1", "--q2", "--q3", "--q4", "--q5"], graduations: ["10", "20", "35", "50"],
     bornes: ["Simple", "Difficile"],
-    lecture: () => `<b>Plus le bleu est foncé, plus la conversion est difficile</b> : pour la CRE, la chaudière individuelle en immeuble est le cas le plus complexe, car une pompe à chaleur individuelle y est rarement possible. Les maisons et le chauffage collectif se convertissent plus facilement.`,
+    lecture: () => "Plus le bleu est foncé, plus il y a de chaudières individuelles en immeuble, le cas le plus complexe à convertir.",
     valeur: c => { const l = CRE[c]?.log; return l?.g >= 10 ? 100 * l.gi / l.g : null; }, texte: v => fmt0.format(v) + " % des logements au gaz en chaudière individuelle d'immeuble",
     agreg: e => { const l = e.communes.map(c => CRE[c]?.log).filter(Boolean), g = d3.sum(l, x => x.g); return g ? 100 * d3.sum(l, x => x.gi) / g : null; },
     classement: {
       titre: () => "Où les logements au gaz sont le plus difficiles à convertir",
-      note: () => "Appartements au gaz avec chaudière individuelle, rapportés à tous les logements chauffés au gaz (recensement 2022). Communes d'au moins 100 logements au gaz.",
+      note: () => "Appartements avec chaudière individuelle. Recensement 2022, communes d'au moins 100 logements au gaz.",
       ordre: -1, garder: c => CRE[c].log.g >= 100,
-      detail: c => { const l = CRE[c].log; return `${fmt0.format(l.gm)} maisons · ${fmt0.format(l.gc)} chauffage collectif · ${fmt0.format(l.gi)} chaudières d'immeuble`; }, court: v => fmt0.format(v) + " %",
+      detail: c => { const l = CRE[c].log; return `${fmt0.format(l.gm)} maisons, ${fmt0.format(l.gc)} en chauffage collectif, ${fmt0.format(l.gi)} chaudières d'immeuble`; }, court: v => fmt0.format(v) + " %",
     },
   },
   proprietaires: {
     label: "Propriétaires chauffés au gaz", unite: "%", vide: "Trop peu de logements au gaz",
-    titre: () => "Part des ménages chauffés au gaz qui sont propriétaires (2022)",
+    titre: () => "Propriétaires parmi les ménages au gaz en 2022",
     seuils: [30, 45, 60, 75], couleurs: ["--q5", "--q4", "--q3", "--q2", "--q1"], graduations: ["30", "45", "60", "75"],
     bornes: ["Locataires", "Propriétaires"],
-    lecture: () => `<b>Plus le bleu est foncé, plus les ménages au gaz sont locataires</b> : ils ne décident pas seuls de changer de chauffage, et c'est le bailleur qu'il faut convaincre et aider.`,
+    lecture: () => "Plus le bleu est foncé, plus les ménages au gaz sont locataires. Le changement de chauffage dépend alors du bailleur.",
     valeur: c => { const l = CRE[c]?.log; return l?.g >= 30 ? l.pg : null; }, texte: v => fmt0.format(v) + " % de propriétaires parmi les ménages au gaz",
     agreg: e => { const l = e.communes.map(c => CRE[c]?.log).filter(x => x?.pg != null), g = d3.sum(l, x => x.g); return g ? d3.sum(l, x => x.pg * x.g) / g : null; },
     classement: {
       titre: () => "Où les ménages au gaz sont le plus souvent locataires",
-      note: () => "Statut d'occupation des ménages chauffés au gaz de réseau, recensement 2022. Communes d'au moins 100 logements au gaz.",
+      note: () => "Recensement 2022, communes d'au moins 100 logements au gaz.",
       ordre: 1, garder: c => CRE[c].log.g >= 100,
       detail: c => `${CRE[c].log.hg} % de logements HLM parmi les logements au gaz`, court: v => fmt0.format(v) + " %",
     },
   },
   revenus: {
     label: "Revenu médian", unite: "milliers d'€ par an", vide: "Non publié (secret statistique)",
-    titre: () => "Revenu médian disponible en 2021",
+    titre: () => "Revenu médian en 2021",
     seuils: [23000, 25000, 27000, 30000], couleurs: ["--q5", "--q4", "--q3", "--q2", "--q1"], graduations: ["23", "25", "27", "30"],
     bornes: ["Modestes", "Aisés"],
-    lecture: () => `<b>Plus le bleu est foncé, plus les revenus sont modestes :</b> ces territoires auront davantage besoin d'aides si le gaz doit être remplacé.`,
+    lecture: () => "Plus le bleu est foncé, plus les revenus sont modestes.",
     valeur: c => TR.revenus[c]?.[0] ?? null, texte: v => fmt0.format(v) + " € par an (revenu médian)",
     agreg: e => { const l = e.communes.map(c => TR.revenus[c]).filter(Boolean); const n = d3.sum(l, r => r[2]); return n ? d3.sum(l, r => r[0] * r[2]) / n : null; },
     filtre: { label: "Seulement les communes au gaz", garder: (v, c) => gazDistribue(c) },
     classement: {
       titre: () => "Où les revenus sont les plus modestes parmi les communes au gaz",
-      note: () => "Revenu médian disponible par unité de consommation en 2021, pour les communes ayant des points de livraison de gaz.",
+      note: () => "Revenu disponible par unité de consommation, communes au gaz.",
       ordre: 1, garder: c => gazDistribue(c),
       detail: c => `${pluriel(CONSO[c].n[6], "point")} de livraison de gaz`, court: v => fmt0.format(v) + " €",
     },
@@ -554,7 +557,7 @@ function drawLegend() {
   if (s.categories) {
     const liste = cats(), n = d3.rollup(communesTerritoire().map(value).filter(v => v != null), v => v.length, v => v);
     box.innerHTML = `<div class="cats">${liste.map((p, i) => `<button data-i="${i}" title="${p.aide}" aria-pressed="${state.cat === p.id}"><i style="background:var(${p.couleur})"></i>${p.label} <b>${n.get(p.id) || 0}</b></button>`).join("")}</div>
-      <div class="extra"><span><i style="background:var(--nodata)"></i>${s.vide}</span><span>${state.cat == null ? "Cliquez sur une catégorie pour l'isoler." : "Cliquez à nouveau pour tout réafficher."}</span></div>`;
+      <div class="extra"><span><i style="background:var(--nodata)"></i>${s.vide}</span><span>${state.cat == null ? "Cliquez sur une catégorie pour l'isoler." : "Cliquez à nouveau pour tout afficher."}</span></div>`;
     box.querySelectorAll(".cats button").forEach(b => b.onclick = () => { const id = liste[+b.dataset.i].id; state.cat = state.cat === id ? null : id; recolor(); });
     return;
   }
@@ -604,10 +607,9 @@ function panneauCriteres(box) {
   });
 }
 function panneauAntennes(box) {
-  box.innerHTML = `<div class="reglages-antennes"><span class="lbl">Réseau par adresse</span>
-    <div class="seg" role="group" aria-label="Mètres de réseau par adresse, au moins">${SEUILS_ANTENNE.map(s => `<button type="button" data-s="${s}" aria-pressed="${s === antennes.seuil}">${s ? "≥ " + s + " m" : "Toutes"}</button>`).join("")}</div>
-    <p class="note">Plus il faut de conduite par adresse, moins il y a de foyers à accompagner pour chaque mètre évité.</p>
-    <label class="switch"><input type="checkbox" ${antennes.reserves ? "checked" : ""}> Inclure celles qui ont un point bloquant à vérifier</label></div>`;
+  box.innerHTML = `<div class="reglages-antennes"><span class="lbl">Réseau par adresse, au moins</span>
+    <div class="seg" role="group" aria-label="Mètres de réseau par adresse, au moins">${SEUILS_ANTENNE.map(s => `<button type="button" data-s="${s}" aria-pressed="${s === antennes.seuil}">${s ? s + " m" : "Toutes"}</button>`).join("")}</div>
+    <label class="switch"><input type="checkbox" ${antennes.reserves ? "checked" : ""}> Inclure les antennes à vérifier</label></div>`;
   box.querySelectorAll("button").forEach(b => b.onclick = () => {
     antennes.seuil = +b.dataset.s;
     box.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
@@ -615,6 +617,8 @@ function panneauAntennes(box) {
   });
   box.querySelector("input").onchange = e => { antennes.reserves = e.target.checked; recolor(); rendrePanneau(); };
 }
+// en mode nuit, les dégradés s'inversent : les fortes valeurs sont claires
+const selonMode = t => document.documentElement.dataset.theme === "dark" ? t.replace(/foncé|clair/g, m => m === "clair" ? "foncé" : "clair") : t;
 function recolor() {
   cacheEPCI = new Map();
   const epci = parEPCI();
@@ -625,9 +629,9 @@ function recolor() {
     .style("stroke", d => epci && dansTerritoire(d.code) ? colorOf(value(d.code)) : null);
   d3.select("#limitesEPCI").attr("visibility", epci ? "visible" : "hidden");
   drawLegend(); renderRank(); renderSites(); majSurcouches(); majControles(); drawCouches();
-  document.getElementById("filAriane").textContent = `${THEMES.find(t => t.id === state.theme).label} · ${EPCI[state.terr]?.nom ?? TERR_FIXES[state.terr].nom}${epci ? " · par EPCI" : ""}`;
   document.getElementById("titreCarte").textContent = ind().titre();
-  document.getElementById("lecture").innerHTML = ind().lecture();
+  document.getElementById("lecture").textContent = selonMode(ind().lecture());
+  majURL();
 }
 function drawCouches() {
   const cv = document.getElementById("netCanvas"), box = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
@@ -718,10 +722,10 @@ function majContour() {
 const textesReseau = r => [
   r.km ? fmt1.format(r.km) + " km" : "", r.pdl != null ? pluriel(r.pdl, "client") : "",
   r.enr != null ? `${fmt0.format(r.enr)} % d'énergies renouvelables` : "", r.gaz != null ? `${fmt0.format(r.gaz)} % de gaz` : "",
-].filter(Boolean).join(" · ") || "Caractéristiques non renseignées";
+].filter(Boolean).join(", ") || "Caractéristiques non renseignées";
 const avisReseau = r => surtoutGaz(r) ? "Dépend du gaz : ne le remplace pas en l'état" : clientUnique(r) ? "Réseau dédié à un site" : "Solution de remplacement possible";
 const tipReseau = r => `<b>${r.nom}</b>${avisReseau(r)}<br><span class="m">${textesReseau(r)}</span>`;
-const tipSite = s => `<b>${s.nom}</b>${META[s.c][0]} · ${gwh(s.mwh)} injectés en ${s.annee}<br><span class="m">${ancrageSite(s).texte}<br>${fmt0.format(s.cap)} Nm³/h · en service depuis ${s.date}</span>`;
+const tipSite = s => `<b>${s.nom}</b>${META[s.c][0]}, ${gwh(s.mwh)} injectés en ${s.annee}<br><span class="m">${ancrageSite(s).texte}<br>${fmt0.format(s.cap)} Nm³/h, en service depuis ${s.date}</span>`;
 const NAF_LIBELLES = { "20": "chimie", "23": "verre et minéraux non métalliques", "24": "métallurgie" };
 const premiereCommune = codes => codes.find(dansTerritoire) ?? codes[0];
 function buildTransition() {
@@ -768,9 +772,9 @@ function buildTransition() {
   buildMap.industries.append("path").attr("d", triangle(6));
   buildMap.rebours = buildMap.gTop.selectAll("g.rebours").data(CREG.rebours.map(s => position(s, s.x, s.y))).join("g").attr("class", "marque rebours");
   buildMap.rebours.append("path").attr("d", triangle(9));
-  const tipIndustrie = s => `<b>${s.nom}</b>${META[s.c]?.[0] ?? ""} · NAF ${s.naf} ${NAF_LIBELLES[s.naf.slice(0, 2)]}<br><span class="m">Établissement actif (SIRENE). Sa consommation de gaz n'est pas publiée à l'établissement.</span>`;
-  const tipInjection = s => `<b>${s.nom}</b>${META[s.c]?.[0] ?? ""} · raccordé à ${s.grd} · capacité ${fmt1.format(s.gwh)} GWh par an<br><span class="m">Registre des sites d'injection, en service depuis ${s.date}. Volume injecté non publié ; position : centre de la commune.</span>`;
-  const tipRebours = s => `<b>Rebours : ${s.nom}</b>${META[s.c]?.[0] ?? ""} · ${s.cap} GWh par an<br><span class="m">Renvoie vers le transport le biométhane que la distribution ne peut absorber. ${s.statut}, mise en service prévue ${s.mes}.</span>`;
+  const tipIndustrie = s => `<b>${s.nom}</b>${META[s.c]?.[0] ?? ""}, NAF ${s.naf} ${NAF_LIBELLES[s.naf.slice(0, 2)]}<br><span class="m">Établissement actif (SIRENE). Sa consommation de gaz n'est pas publiée à l'établissement.</span>`;
+  const tipInjection = s => `<b>${s.nom}</b>${META[s.c]?.[0] ?? ""}, raccordé à ${s.grd}, capacité ${fmt1.format(s.gwh)} GWh par an<br><span class="m">Registre des sites d'injection, en service depuis ${s.date}. Volume injecté non publié ; position : centre de la commune.</span>`;
+  const tipRebours = s => `<b>Rebours : ${s.nom}</b>${META[s.c]?.[0] ?? ""}, ${s.cap} GWh par an<br><span class="m">Renvoie vers le transport le biométhane que la distribution ne peut absorber. ${s.statut}, mise en service prévue ${s.mes}.</span>`;
   for (const [sel, texte, commune] of [[buildMap.points, tipReseau, d => premiereCommune(d.c)], [buildMap.sites, tipSite, d => d.c], [buildMap.industries, tipIndustrie, d => d.c], [buildMap.rebours, tipRebours, d => d.c], [buildMap.injection, tipInjection, d => d.c]])
     sel.on("mousemove", (ev, d) => placerTip(ev, texte(d))).on("mouseleave", hideTip).on("click", (ev, d) => select(commune(d), true));
   // antennes : sous les autres marques ; cliquables seulement une fois la carte zoomée, sinon elles masqueraient les communes
@@ -783,13 +787,13 @@ function buildTransition() {
     for (const k of ["an-case", "an-trait", "an-hit"]) g.append("path").attr("class", k).attr("d", chemin);
   });
   buildMap.antennes.select(".an-hit").on("mousemove", (ev, a) => placerTip(ev, tipAntenne(a))).on("mouseleave", hideTip).on("click", (ev, a) => choisirAntenne(a));
-  const tipGNV = s => `<b>Station GNV ${s.nom}</b>${META[s.c]?.[0] ?? ""} · ${s.statut}<br><span class="m">${s.place ? "Les antennes qui l'alimentent sont écartées." : "À plus de 100 m du réseau publié."}</span>`;
+  const tipGNV = s => `<b>Station GNV ${s.nom}</b>${META[s.c]?.[0] ?? ""}, ${s.statut}<br><span class="m">${s.place ? "Les antennes qui l'alimentent sont écartées." : "À plus de 100 m du réseau publié."}</span>`;
   buildMap.gnv = buildMap.gTop.selectAll("g.gnv").data(ANT.gnv.map(s => position(s, s.x, s.y))).join("g").attr("class", d => "marque gnv" + (d.statut === "projet" ? " projet" : ""));
   buildMap.gnv.append("circle").attr("r", 5.5);
   buildMap.gnv.on("mousemove", (ev, d) => placerTip(ev, tipGNV(d))).on("mouseleave", hideTip).on("click", (ev, d) => META[d.c] && select(d.c, true));
   majEchelle();
 }
-const tipAntenne = a => `<b>Antenne ${a.id}</b>${META[a.c][0]} · ${metres(a.m)} · ${a.a ? pluriel(a.a, "adresse") : "aucune adresse"}${a.v.length ? `<br><span class="m">À vérifier : ${a.v.map(v => RESERVES[v][0].toLowerCase()).join(", ")}</span>` : ""}`;
+const tipAntenne = a => `<b>Antenne ${a.id}</b>${META[a.c][0]}, ${metres(a.m)}, ${a.a ? pluriel(a.a, "adresse") : "aucune adresse"}${a.v.length ? `<br><span class="m">À vérifier : ${a.v.map(v => RESERVES[v][0].toLowerCase()).join(", ")}</span>` : ""}`;
 function majEchelle() {
   buildMap.gTop?.classed("proche", transform.k >= 3);
   buildMap.gTop?.attr("transform", transform);
@@ -821,16 +825,17 @@ const tip = document.getElementById("tip");
 function showTip(ev, c) {
   const epci = parEPCI();
   paths.classed("hover", d => epci ? EPCI_DE[d.code] === EPCI_DE[c] : d.code === c);
-  if (epci) { placerTip(ev, `<b>${EPCI[EPCI_DE[c]]?.nom ?? ""}</b>${valueText(c)}<br><span class="m">Cliquer pour voir cet EPCI</span>`); return; }
+  if (epci) { placerTip(ev, `<b>${EPCI[EPCI_DE[c]]?.nom ?? ""}</b>${valueText(c)}<br><span class="m">Cliquez pour voir cet EPCI</span>`); return; }
   const m = META[c], note = ind().note?.(c), motif = ind().motif?.(c) || "";
-  placerTip(ev, `<b>${m[0]}</b>${valueText(c)}${filtree(c) ? " · hors filtre" : ""}${note ? `<br><span class="m">${note}</span>` : ""}${motif ? `<br><span class="m">${motif}</span>` : ""}`);
+  placerTip(ev, `<b>${m[0]}</b>${valueText(c)}${filtree(c) ? " (hors filtre)" : ""}${note ? `<br><span class="m">${note}</span>` : ""}${motif ? `<br><span class="m">${motif}</span>` : ""}`);
 }
 function placerTip(ev, html) {
   const box = document.getElementById("mapbox").getBoundingClientRect();
   tip.innerHTML = html;
   tip.hidden = false;
   let x = ev.clientX - box.left + 14, y = ev.clientY - box.top + 14;
-  if (x + 260 > box.width) x -= 280; if (y + 90 > box.height) y -= 100;
+  if (x + tip.offsetWidth > box.width) x = Math.max(4, x - tip.offsetWidth - 28);
+  if (y + tip.offsetHeight > box.height) y = Math.max(4, y - tip.offsetHeight - 28);
   tip.style.left = x + "px"; tip.style.top = y + "px";
 }
 function hideTip() { tip.hidden = true; paths.classed("hover", false); }
@@ -852,6 +857,8 @@ function choisirAntenne(a, zoomTo) {
 }
 function select(c, zoomTo) {
   state.sel = c;
+  document.getElementById("main").classList.toggle("selection", !!c);   // en plein écran, le panneau ne s'ouvre que pour une commune
+  majURL();
   if (state.antenne) { state.antenne = null; majSurcouches(); }
   const sp = d3.select("#selpath");
   if (!c) { sp.attr("d", null); renderTerritoire(); return; }
@@ -899,7 +906,7 @@ function stackChart(series, opts = {}) {
   const centres = YEARS.map(yr => x(yr) + (opts.bars ? x.bandwidth() / 2 : 0));
   survol(svg, g, centres, W, H, m, i => {
     const r = rows[i], tot = d3.sum(SKEYS, k => r[k]);
-    return `<b>${YEARS[i]}${inc.has(i) ? " · données incomplètes" : ""}</b>` + SKEYS.filter(k => r[k] > 0).map(k => ligneTip(`<i class="dot" style="background:var(--s-${k})"></i> ${SECT[k]}`, gwh(r[k]))).join("") + ligneTip("Total", gwh(tot));
+    return `<b>${YEARS[i]}${inc.has(i) ? " (données incomplètes)" : ""}</b>` + SKEYS.filter(k => r[k] > 0).map(k => ligneTip(`<i class="dot" style="background:var(--s-${k})"></i> ${SECT[k]}`, gwh(r[k]))).join("") + ligneTip("Total", gwh(tot));
   });
   return svg.node();
 }
@@ -945,7 +952,7 @@ function courbesEnergies(gaz, elec, label) {
   }
   if (etiquettes.length === 2 && Math.abs(etiquettes[0].py - etiquettes[1].py) < 13) { const milieu = (etiquettes[0].py + etiquettes[1].py) / 2, s = etiquettes[0].py < etiquettes[1].py ? -1 : 1; etiquettes[0].py = milieu + 7 * s; etiquettes[1].py = milieu - 7 * s; }
   etiquettes.forEach(e => g.append("text").attr("x", e.px + 7).attr("y", e.py + 4).text(e.nom));
-  survol(svg, g, YEARS.map(yr => x(yr)), W, H, m, i => `<b>${YEARS[i]}</b>` + ligneTip("Gaz", ig[i] == null ? "–" : fmt0.format(ig[i])) + ligneTip("Électricité", ie[i] == null ? "non comparable" : fmt0.format(ie[i])));
+  survol(svg, g, YEARS.map(yr => x(yr)), W, H, m, i => `<b>${YEARS[i]}</b>` + ligneTip("Gaz", ig[i] == null ? "n.d." : fmt0.format(ig[i])) + ligneTip("Électricité", ie[i] == null ? "non comparable" : fmt0.format(ie[i])));
   return svg.node();
 }
 // séries des communes comparables toutes les années, pour un territoire
@@ -1002,7 +1009,7 @@ function decisionTerritoire() {
   };
 }
 const VIDES = { ancrage: "Aucun site de biométhane ni chaleur au gaz recensé ici.", substitution: "Aucune solution recensée ici dans ces données.", accompagnement: "" };
-const TITRES = { ancrage: "Ancrage", substitution: "Substitution", accompagnement: "Accompagnement" };
+const TITRES = { ancrage: "Usages durables", substitution: "Alternatives", accompagnement: "Ménages" };
 function blocDecision(d, court) {
   return `<div class="decide">${Object.keys(TITRES).map(k => {
     const l = court ? d[k].slice(0, 1) : d[k];
@@ -1036,21 +1043,17 @@ function grilleTerritoire(codes) {
   const gaz = codes.filter(gazDistribue), n = d3.rollup(gaz, v => v.length, nbUsages), dens = d3.rollup(gaz, v => v.length, c => CRE[c]?.d);
   const epci = [...new Set(codes.map(c => EPCI_DE[c]))], projets = d3.sum(epci, e => CREG.projets_epci[e] || 0);
   return [
-    ["Usages durables", "Communes au gaz par nombre d'usages", "", [0, 1, 2, 3].map(i => `${i} : <b>${n.get(i) || 0}</b>`).join(" · ")],
+    ["Usages durables", "Communes au gaz par nombre d'usages", "", [0, 1, 2, 3].map(i => `${i} : <b>${n.get(i) || 0}</b>`).join(", ")],
     ["", "Projets de biométhane inscrits au registre", "", `${pluriel(projets, "projet")} dans les EPCI du territoire (indicateur prospectif NaTran, à l'EPCI).`],
-    ["Densité INSEE", "Communes au gaz par niveau", "", d3.range(1, 8).filter(i => dens.get(i)).map(i => `${DENSITES[i].toLowerCase()} : <b>${dens.get(i)}</b>`).join(" · ")],
+    ["Densité INSEE", "Communes au gaz par niveau", "", d3.range(1, 8).filter(i => dens.get(i)).map(i => `${DENSITES[i].toLowerCase()} : <b>${dens.get(i)}</b>`).join(", ")],
     ["Économie locale", "Recettes, charges, actifs", etat(null), "À demander au concessionnaire, commune par commune."],
   ];
 }
 
 /* ---------- panneau : l'essentiel, le détail est dans la fiche ---------- */
 function renderTerritoire() {
-  const p = document.getElementById("panel"), A = terr().serie(), nom = terr().nom, cmp = comparaison(communesTerritoire());
-  p.innerHTML = `<div><div class="eyebrow">Territoire</div><h2>${nom}</h2><p class="sub">Cliquez sur une commune pour sa fiche.</p></div>
-  <div class="facts">
-    <div class="fact"><span>Gaz distribué, 2023-25 vs 2019-21</span><b>${evo(evolution(totaux(A)))}</b></div>
-    <div class="fact"><span>Électricité des logements</span><b>${evo(cmp?.elec)}</b></div>
-  </div>
+  const p = document.getElementById("panel"), A = terr().serie(), nom = terr().nom;
+  p.innerHTML = `<div><h2>${nom}</h2><p class="sub">Cliquez sur une commune pour la consulter.</p></div>
   <div class="chart"><h3>Gaz distribué par secteur</h3><div id="ch"></div>${keyRow()}</div>
   ${blocDecision(decisionTerritoire(), true)}
   <button class="btn" id="voirFiche" type="button">Ouvrir la fiche du territoire</button>`;
@@ -1059,13 +1062,13 @@ function renderTerritoire() {
 }
 function renderCommune(c) {
   const p = document.getElementById("panel"), m = META[c], d = CONSO[c] || {}, rev = TR.revenus[c]?.[0];
-  p.innerHTML = `<button class="back" id="back">← ${terr().nom}</button>
-    <div><div class="eyebrow">${m[1] === "67" ? "Bas-Rhin" : "Haut-Rhin"} · ${EPCI[EPCI_DE[c]]?.nom ?? ""}</div><h2>${m[0]}</h2>${badgeProfil(c)}</div>
+  p.innerHTML = `<button class="back" id="back">Retour ${{ alsace: "à toute l'Alsace", tea: "aux communes de TEA" }[state.terr] ?? "à " + terr().nom}</button>
+    <div><div class="eyebrow">${m[1] === "67" ? "Bas-Rhin" : "Haut-Rhin"}, ${EPCI[EPCI_DE[c]]?.nom ?? ""}</div><h2>${m[0]}</h2>${badgeProfil(c)}</div>
     <div class="facts">
-      <div class="fact"><span>Gaz en 2025</span><b>${d.s && total(c, 6) != null ? gwh(total(c, 6)) : "—"}</b></div>
+      <div class="fact"><span>Gaz en 2025</span><b>${d.s && total(c, 6) != null ? gwh(total(c, 6)) : ND}</b></div>
       <div class="fact"><span>Évolution du gaz</span><b>${evo(d.e?.tot)}</b></div>
       <div class="fact"><span>Électricité des logements</span><b>${evo(evolElec(c))}</b></div>
-      <div class="fact"><span>Revenu médian</span><b>${rev ? fmt0.format(rev) + " €" : "—"}</b></div>
+      <div class="fact"><span>Revenu médian</span><b>${rev ? fmt0.format(rev) + " €" : ND}</b></div>
     </div>
     ${state.mode === "antennes" ? blocAntennes(c) : blocDecision(decisionCommune(c), true)}
     <button class="btn" id="voirFiche" type="button">Ouvrir la fiche complète</button>`;
@@ -1077,35 +1080,35 @@ const parInteret = (a, b) => (mParAdresse(b) ?? -1) - (mParAdresse(a) ?? -1);
 function blocAntennes(c) {
   const l = antennesDe(c).sort(parInteret), autres = (ANT.parCommune[c] || []).length - l.length;
   return `<div class="decide"><div class="item"><b>Antennes à étudier</b>${l.length ? "" : `<p class="rien">Aucune avec ces réglages.</p>`}
-    ${l.slice(0, 6).map(a => `<button class="lien-antenne" type="button" data-antenne="${a.id}"><b>${a.id}</b> ${metres(a.m)} · ${pluriel(a.a, "adresse")}</button>`).join("")}
+    ${l.slice(0, 6).map(a => `<button class="lien-antenne" type="button" data-antenne="${a.id}"><b>${a.id}</b> ${metres(a.m)}, ${pluriel(a.a, "adresse")}</button>`).join("")}
     ${l.length > 6 ? `<p>Et ${l.length - 6} autres, dans la liste sous la carte.</p>` : ""}${autres ? `<p class="note">${autres === 1 ? "1 autre antenne" : fmt0.format(autres) + " autres antennes"} hors des réglages du volet.</p>` : ""}</div></div>`;
 }
 function renderAntenne(a) {
   const p = document.getElementById("panel"), c = a.c, l = CRE[c]?.log, rev = TR.revenus[c]?.[0], h = chaleurDe(c), usages = usagesCRE(c);
   const solutions = [
-    ...(h.reseaux.some(chaleurUtile) ? ["Un réseau de chaleur utilisable existe dans la commune : distance à vérifier sur la couche Réseaux de chaleur."] : []),
-    ...(h.zone || h.projets.length ? ["Une zone prioritaire ou un projet de réseau de chaleur existe dans la commune."] : []),
+    ...(h.reseaux.some(chaleurUtile) ? ["Réseau de chaleur utilisable dans la commune, distance à vérifier."] : []),
+    ...(h.zone || h.projets.length ? ["Zone prioritaire ou projet de réseau de chaleur."] : []),
     ...(l?.g >= 10 ? [`${fmt0.format(100 * l.gm / l.g)} % des logements au gaz de la commune sont des maisons.`] : []),
     ...(rev ? [`Revenu médian de la commune : ${fmt0.format(rev)} € par an.${rev < REVENU_MODESTE ? " <b>Aides à prévoir en priorité.</b>" : ""}`] : []),
   ];
   const genres = d3.rollups(a.s, v => v.map(x => x[1]), x => x[0]);
   const item = (t, lignes) => lignes.length ? `<div class="item"><b>${t}</b>${lignes.map(x => `<p>${x}</p>`).join("")}</div>` : "";
-  p.innerHTML = `<button class="back" id="back">← ${META[c][0]}</button>
-    <div><div class="eyebrow">Antenne ${a.id} · réseau ${a.g}</div><h2>${META[c][0]}</h2></div>
+  p.innerHTML = `<button class="back" id="back">Retour à ${META[c][0]}</button>
+    <div><div class="eyebrow">Antenne ${a.id}, réseau ${a.g}</div><h2>${META[c][0]}</h2></div>
     <div class="facts">
       <div class="fact"><span>Longueur</span><b>${metres(a.m)}</b></div>
       <div class="fact"><span>Adresses proches</span><b>${fmt0.format(a.a)}</b></div>
-      <div class="fact"><span>Réseau par adresse</span><b>${a.a ? fmt0.format(mParAdresse(a)) + " m" : "—"}</b></div>
+      <div class="fact"><span>Réseau par adresse</span><b>${a.a ? fmt0.format(mParAdresse(a)) + " m" : ND}</b></div>
       <div class="fact"><span>Part du réseau ${a.g} de la commune</span><b>${a.p} %</b></div>
     </div>
-    <p class="note">Les adresses sont celles situées à moins de 40 m : toutes ne sont pas au gaz. C'est un maximum, pas un nombre de clients.</p>
+    <p class="note">Adresses à moins de 40 m. Toutes ne sont pas raccordées au gaz.</p>
     <div class="decide">
-      ${item("Gaz connu sur l'antenne", [a.k[1] ? `<b>${gwh(a.k[0])}</b> sur ${pluriel(a.k[1], "adresse")} (professionnels et grands immeubles). Les maisons et les petits immeubles ne sont pas publiés.` : "Aucun gros consommateur localisé. Les maisons et les petits immeubles ne sont pas publiés.",
-        ...(ANT.flou[c] ? [`Dans la commune, ${gwh(ANT.flou[c][0])} sur ${pluriel(ANT.flou[c][1], "adresse")} n'ont pas pu être placés sur une conduite (adresse imprécise, ou site raccordé au transport).`] : [])])}
+      ${item("Gaz connu sur l'antenne", [a.k[1] ? `<b>${gwh(a.k[0])}</b> sur ${pluriel(a.k[1], "adresse")}. Maisons et petits immeubles non publiés.` : "Aucun gros consommateur localisé. Maisons et petits immeubles non publiés.",
+        ...(ANT.flou[c] ? [`Dans la commune, ${gwh(ANT.flou[c][0])} sur ${pluriel(ANT.flou[c][1], "adresse")} ne sont rattachés à aucune conduite.`] : [])])}
       ${item("À vérifier en premier", a.v.map(v => `<b>${RESERVES[v][0]}.</b> ${RESERVES[v][1]}`))}
       ${item("Bâtiments à traiter à part", genres.map(([g, n]) => `${pluriel(n.length, g)} : ${n.slice(0, 3).join(", ")}${n.length > 3 ? "…" : ""}`))}
-      ${item("Contexte de la commune", [...solutions, ...(usages.length ? ["La commune a un usage durable du gaz, hors de cette antenne d'après les données situées."] : [])])}
-      ${item("À demander au gestionnaire", ["Matériau, âge et renouvellement prévu de la conduite.", "Sens d'alimentation, et conduites qui servent d'autres quartiers.", "Nombre de clients, dont ceux qui n'utilisent le gaz que pour cuisiner."])}
+      ${item("Contexte de la commune", [...solutions, ...(usages.length ? ["Usage durable du gaz dans la commune, hors de cette antenne selon les données localisées."] : [])])}
+      ${item("À demander au gestionnaire", ["Matériau, âge et renouvellement prévu.", "Sens d'alimentation et quartiers desservis.", "Nombre de clients, dont cuisson seule."])}
     </div>`;
   document.getElementById("back").onclick = () => select(c);
 }
@@ -1116,7 +1119,7 @@ const faitFiche = (t, v, s) => `<div class="fact"><span>${t}</span><b>${v}</b>${
 function tableauFiche(lignes, colonnes) {
   return `<div class="tablewrap"><table><thead><tr><th>Année</th>${colonnes.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${YEARS.map((y, i) => `<tr><td>${y}</td>${lignes(i).map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
-const nb = v => v == null ? "–" : fmt0.format(v);
+const nb = v => v == null ? "n.d." : fmt0.format(v);
 const reperage = d => `<svg class="reperage" viewBox="0 0 800 1000" aria-hidden="true"><path class="fond" d="${buildMap.alsace}"/><path class="ici" d="${d}"/></svg>`;
 function ficheCommune(c) {
   const m = META[c], d = CONSO[c] || {}, e = d.e || {}, el = EL[c] || {}, g = reseauGRDF(c, 6), rev = TR.revenus[c], p = PROFIL[c], gaz = !!d.s;
@@ -1125,20 +1128,20 @@ function ficheCommune(c) {
   if (d.x?.length) chips.push("Années de gaz incomplètes : " + d.x.map(i => YEARS[i]).join(", "));
   const trace = paths.data().find(x => x.code === c)?.d ?? "";
   return {
-    eyebrow: `${m[1] === "67" ? "Bas-Rhin" : "Haut-Rhin"} · ${EPCI[EPCI_DE[c]]?.nom ?? ""}${el.hab ? " · " + pluriel(el.hab, "habitant") : ""}${CRE[c]?.d ? " · " + DENSITES[CRE[c].d].toLowerCase() : ""}`, nom: m[0], trace, badge: badgeProfil(c),
+    eyebrow: `${m[1] === "67" ? "Bas-Rhin" : "Haut-Rhin"}, ${EPCI[EPCI_DE[c]]?.nom ?? ""}${el.hab ? ", " + pluriel(el.hab, "habitant") : ""}${CRE[c]?.d ? ", " + DENSITES[CRE[c].d].toLowerCase() : ""}`, nom: m[0], trace, badge: badgeProfil(c),
     grille: grilleCRE(c),
     phrase: p ? `${profilDe(p.id).aide}${p.motif ? " " + p.motif + "." : ""}` : "Aucune consommation de gaz distribué n'est publiée pour cette commune.",
     kpis: [
-      faitFiche("Gaz en 2025", gaz && total(c, 6) != null ? gwh(total(c, 6)) : "—"),
-      faitFiche("Évolution du gaz", evo(e.tot), "2023-25 vs 2019-21"),
+      faitFiche("Gaz en 2025", gaz && total(c, 6) != null ? gwh(total(c, 6)) : ND),
+      faitFiche("Évolution du gaz", evo(e.tot), "2023-2025 par rapport à 2019-2021"),
       faitFiche("Gaz des logements", evo(e.R)),
       faitFiche("Électricité des logements", evo(evolElec(c))),
-      faitFiche("Points de livraison 2025", s1 ? fmt0.format(s1) : "—", s0 && s1 ? `${evo(100 * (s1 / s0 - 1))} depuis ${YEARS[d.n.indexOf(s0)]}` : ""),
-      faitFiche("Réseau GRDF", m[3] ? fmt1.format(m[3]) + " km" : "—", g ? `${fmt2.format(g.mwh / g.m)} MWh/m${g.n ? ` · ${fmt0.format(g.m / g.n)} m par client` : ""}` : d.o?.filter(o => o !== "GRDF").join(", ")),
-      faitFiche("Revenu médian", rev ? fmt0.format(rev[0]) + " €" : "—", "par an, 2021"),
+      faitFiche("Points de livraison 2025", s1 ? fmt0.format(s1) : ND, s0 && s1 ? `${evo(100 * (s1 / s0 - 1))} depuis ${YEARS[d.n.indexOf(s0)]}` : ""),
+      faitFiche("Réseau GRDF", m[3] ? fmt1.format(m[3]) + " km" : ND, g ? `${fmt2.format(g.mwh / g.m)} MWh/m${g.n ? `, ${fmt0.format(g.m / g.n)} m par client` : ""}` : d.o?.filter(o => o !== "GRDF").join(", ")),
+      faitFiche("Revenu médian", rev ? fmt0.format(rev[0]) + " €" : ND, "par an, 2021"),
     ],
     decision: decisionCommune(c),
-    logement: el.hab ? [faitFiche("Logements collectifs", el.coll + " %"), faitFiche("Chauffage électrique", el.chauf + " %"), faitFiche("Construits avant 1971", el.avant71 != null ? el.avant71 + " %" : "—"), faitFiche("Gestionnaire(s) du gaz", d.o?.join(", ") || "—")] : [],
+    logement: el.hab ? [faitFiche("Logements collectifs", el.coll + " %"), faitFiche("Chauffage électrique", el.chauf + " %"), faitFiche("Construits avant 1971", el.avant71 != null ? el.avant71 + " %" : ND), faitFiche("Gestionnaire(s) du gaz", d.o?.join(", ") || "—")] : [],
     serie: gaz ? d.s : null, sites: d.n, incomplet: d.x, gazLog: gaz ? d.s.R : null, elecLog: el.r,
     colonnes: ["Gaz (MWh)", "dont logements", "Électricité logements", "Points de livraison"],
     lignes: i => [nb(total(c, i)), nb(d.s?.R[i]), nb(el.r?.[i]), nb(d.n?.[i])],
@@ -1149,12 +1152,12 @@ function ficheTerritoire() {
   const t = terr(), A = t.serie(), s = t.sites(), codes = communesTerritoire(), cmp = comparaison(codes), comp = seriesTerritoire(codes);
   const km = d3.sum(codes, c => META[c][3]), n = d3.rollup(codes.filter(c => PROFIL[c]), v => v.length, c => PROFIL[c].id);
   return {
-    eyebrow: `${pluriel(codes.length, "commune")} · ${pluriel(habitants(codes), "habitant")}`, nom: t.nom,
+    eyebrow: `${pluriel(codes.length, "commune")}, ${pluriel(habitants(codes), "habitant")}`, nom: t.nom,
     trace: buildMap.data.filter(d => dansTerritoire(d.code)).map(d => d.d).join(""), badge: "",
     phrase: `Répartition des communes au gaz : ${PROFILS.map(p => `${p.label.toLowerCase()} (${n.get(p.id) || 0})`).join(", ")}.`,
     kpis: [
       faitFiche("Gaz en 2025", gwh(d3.sum(SKEYS, k => A[k][6]))),
-      faitFiche("Évolution du gaz", evo(evolution(totaux(A))), "2023-25 vs 2019-21"),
+      faitFiche("Évolution du gaz", evo(evolution(totaux(A))), "2023-2025 par rapport à 2019-2021"),
       faitFiche("Gaz des logements", evo(evolSecteur(codes, "R"))),
       faitFiche("Électricité des logements", evo(cmp?.elec)),
       faitFiche("Points de livraison 2025", fmt0.format(s[6]), `${evo(100 * (s[6] / s[0] - 1), fmt1)} depuis 2019`),
@@ -1185,7 +1188,7 @@ function rendreFiche() {
     </div>
     <div class="fiche-grille"><h3>Grille de la CRE</h3>${tableGrille(f.grille)}</div>
     ${f.serie ? tableauFiche(f.lignes, f.colonnes) : ""}
-    <p class="note">Atlas du gaz en Alsace · sources : Agence ORE, GRDF, NaTran, INSEE (recensement 2022, grille de densité), SIRENE, France Chaleur Urbaine, revenus 2021 ; critères de la CRE, rapport 2026. Évolutions : moyenne 2023-25 comparée à 2019-21, sans correction climatique. Ces éléments sont une aide à la lecture : aucune fermeture de réseau n'est décidée.</p>
+    <p class="note">Atlas du gaz en Alsace. Sources : Agence ORE, GRDF, NaTran, INSEE, SIRENE, France Chaleur Urbaine, CRE (rapport 2026). Évolutions : moyenne 2023-2025 comparée à 2019-2021, sans correction climatique. Aucune fermeture de réseau n'est décidée.</p>
   </article>`;
   if (f.serie) dlg.querySelector("#ficheGaz").append(stackChart(f.serie, { bars: true, incomplete: f.incomplet, label: `Consommation de gaz par secteur : ${f.nom}` }));
   if (energies) dlg.querySelector("#ficheEnergies").append(courbesEnergies(f.gazLog, f.elecLog, `Gaz et électricité des logements : ${f.nom}`));
@@ -1202,19 +1205,17 @@ function imprimerFiche() {
 
 /* ---------- bandeau, classements ---------- */
 function renderHeader() {
-  const t = terr(), A = t.serie(), s = t.sites(), codes = communesTerritoire(), cmp = comparaison(codes);
-  const eTot = evolution(totaux(A)), eR = evolSecteur(codes, "R"), eS = 100 * (s[6] / s[0] - 1), km = d3.sum(codes, c => META[c][3]);
-  const sens = v => `a ${v < 0 ? "baissé" : "augmenté"} de <b>${fmt0.format(Math.abs(v))} %</b>`;
-  const clients = eS < 0 ? `n'a reculé que de ${fmt1.format(-eS)} %` : `a progressé de ${fmt1.format(eS)} %`;
-  const elec = cmp ? (cmp.elec < 0 ? ` L'électricité des logements recule aussi (${pct(cmp.elec)}) : pas de report d'ensemble visible à ce stade.` : ` L'électricité des logements progresse (${pct(cmp.elec)}).`) : "";
-  document.getElementById("eyebrow").textContent = state.terr === "alsace" ? `Alsace · ${pluriel(habitants(codes), "habitant")}` : `${t.nom} · ${pluriel(codes.length, "commune")} · ${pluriel(habitants(codes), "habitant")}`;
-  document.getElementById("lede").innerHTML = `Entre 2019-2021 et 2023-2025, le gaz distribué dans ${t.dans} ${sens(eTot)}, mais le nombre de points de livraison ${clients} : le même réseau achemine moins de gaz par client.${elec}`;
-  document.getElementById("kpis").innerHTML = [
-    [evo(eTot), "de gaz distribué"],
-    [evo(eR), "de gaz dans les logements"],
-    [evo(cmp?.elec), "d'électricité dans les logements"],
-    [fmt0.format(km) + " km", `de réseau GRDF, ${pluriel(codes.filter(c => META[c][3] > 0).length, "commune")}`],
+  const A = terr().serie(), s = terr().sites(), codes = communesTerritoire(), cmp = comparaison(codes), km = d3.sum(codes, c => META[c][3]);
+  const box = document.getElementById("kpis");
+  box.innerHTML = [
+    [terr().nom, `${pluriel(codes.length, "commune")}, ${pluriel(habitants(codes), "habitant")}`],
+    [evo(evolution(totaux(A))), "Gaz distribué"],
+    [evo(evolSecteur(codes, "R")), "Gaz des logements"],
+    [evo(cmp?.elec), "Électricité des logements"],
+    [evo(100 * (s[6] / s[0] - 1), fmt1), "Points de livraison"],
+    [fmt0.format(km) + " km", `Réseau GRDF, ${pluriel(codes.filter(c => META[c][3] > 0).length, "commune")}`],
   ].map(([b, l]) => `<div class="kpi"><b class="num">${b}</b><span>${l}</span></div>`).join("");
+  box.title = "Évolutions : moyenne 2023-2025 comparée à la moyenne 2019-2021";
 }
 // le classement suit tous les filtres : territoire, échelle, indicateur, secteur, année, case de l'indicateur
 function renderRank() {
@@ -1229,28 +1230,30 @@ function renderRank() {
     rows = communesTerritoire().map(c => [c, value(c)]).filter(([c, v]) => v != null && !(ind().filtre && filtree(c)) && k.garder(c, v))
       .map(([c, v]) => ({ id: c, v, tri: k.tri ? k.tri(c) : v, nom: META[c][0], detail: k.detail(c), txt: k.montre ? k.montre(c) : k.court(v) }));
   }
-  const tous = rows.sort((a, b) => k.ordre * (a.tri - b.tri)), visibles = tous.slice(0, NB_CLASSEMENT), mx = d3.max(visibles, r => Math.abs(r.tri));
+  const tous = rows.sort((a, b) => k.ordre * (a.tri - b.tri)), visibles = tous.slice(0, nbLignes), mx = d3.max(visibles, r => Math.abs(r.tri));
   renderRank.lignes = tous; renderRank.epci = epci;
   document.getElementById("rankTitre").textContent = k.titre() + (epci ? ", par EPCI" : "");
-  document.getElementById("rankNote").textContent = `${terr().nom} · ${k.note()} ${tous.length > visibles.length ? `Les ${visibles.length} premiers sur ${tous.length}. ` : ""}${epci ? "Cliquer sur un EPCI pour l'afficher." : "Cliquer sur une commune pour la situer."}`;
+  document.getElementById("rankNote").textContent = `${terr().nom}. ${k.note()} ${tous.length > visibles.length ? `${visibles.length} lignes affichées sur ${tous.length}.` : ""}`;
+  document.getElementById("rankPlus").hidden = tous.length <= visibles.length;
   const vide = document.getElementById("rankVide");
   vide.hidden = visibles.length > 0;
   vide.textContent = "Aucune commune ne correspond à ces filtres sur ce territoire.";
   rank.innerHTML = visibles.map((r, i) => `<li><button data-c="${r.id}"><span class="i">${i + 1}</span><span>${r.nom}<small>${r.detail}</small></span><span class="bar" style="width:${Math.max(4, Math.abs(r.tri) / mx * 100)}%;background:${colorOf(r.v)}"></span><span class="v">${r.txt}</span></button></li>`).join("");
   rank.querySelectorAll("button").forEach(b => b.onclick = () => {
     if (epci) choisirTerritoire(b.dataset.c); else select(b.dataset.c, true);
-    document.getElementById("mapbox").scrollIntoView({ behavior: "smooth", block: "center" });
+    montrerCarte();
   });
 }
 const listeAntennes = () => communesTerritoire().flatMap(antennesDe).sort(parInteret);
 function renderRankAntennes(rank) {
-  const tous = listeAntennes(), visibles = tous.slice(0, 20), mx = d3.max(visibles, mParAdresse);
-  document.getElementById("rankTitre").textContent = "Les antennes où il faut le plus de réseau par adresse";
-  document.getElementById("rankNote").textContent = `${terr().nom} · ${pluriel(tous.length, "antenne")}, ${fmt0.format(d3.sum(tous, a => a.m) / 1000)} km avec ces réglages. ${tous.length > visibles.length ? `Les ${visibles.length} premières sont affichées, l'export les contient toutes. ` : ""}Cliquer sur une antenne pour la situer.`;
+  const tous = listeAntennes(), visibles = tous.slice(0, nbLignes), mx = d3.max(visibles, mParAdresse);
+  document.getElementById("rankTitre").textContent = "Antennes avec le plus de réseau par adresse";
+  document.getElementById("rankNote").textContent = `${terr().nom}. ${pluriel(tous.length, "antenne")}, ${fmt0.format(d3.sum(tous, a => a.m) / 1000)} km avec ces réglages. ${tous.length > visibles.length ? `${visibles.length} lignes affichées.` : ""}`;
+  document.getElementById("rankPlus").hidden = tous.length <= visibles.length;
   const vide = document.getElementById("rankVide");
   vide.hidden = visibles.length > 0; vide.textContent = "Aucune antenne ne correspond à ces réglages sur ce territoire.";
-  rank.innerHTML = visibles.map((a, i) => `<li><button data-a="${a.id}"><span class="i">${i + 1}</span><span>${META[a.c][0]}<small>${a.id} · ${metres(a.m)} · ${pluriel(a.a, "adresse")}${a.k[0] ? " · " + gwh(a.k[0]) + " connus" : ""}${a.v.length ? " · à vérifier : " + a.v.map(v => RESERVES[v][0].toLowerCase()).join(", ") : ""}</small></span><span class="bar" style="width:${Math.max(4, (mParAdresse(a) ?? 0) / mx * 100)}%;background:var(--q4)"></span><span class="v">${a.a ? fmt0.format(mParAdresse(a)) + " m" : "—"}</span></button></li>`).join("");
-  rank.querySelectorAll("button").forEach(b => b.onclick = () => { choisirAntenne(ANT.antennes.find(a => a.id === b.dataset.a), true); document.getElementById("mapbox").scrollIntoView({ behavior: "smooth", block: "center" }); });
+  rank.innerHTML = visibles.map((a, i) => `<li><button data-a="${a.id}"><span class="i">${i + 1}</span><span>${META[a.c][0]}<small>${a.id}, ${metres(a.m)}, ${pluriel(a.a, "adresse")}${a.k[0] ? ", " + gwh(a.k[0]) + " connus" : ""}${a.v.length ? ", à vérifier : " + a.v.map(v => RESERVES[v][0].toLowerCase()).join(", ") : ""}</small></span><span class="bar" style="width:${Math.max(4, (mParAdresse(a) ?? 0) / mx * 100)}%;background:var(--q4)"></span><span class="v">${a.a ? fmt0.format(mParAdresse(a)) + " m" : ND}</span></button></li>`).join("");
+  rank.querySelectorAll("button").forEach(b => b.onclick = () => { choisirAntenne(ANT.antennes.find(a => a.id === b.dataset.a), true); montrerCarte(); });
 }
 // liste complète du classement, avec tous les critères de la grille, pour un tableur
 const arrondi = (v, n = 0) => v == null || Number.isNaN(v) ? "" : String(+v.toFixed(n)).replace(".", ",");
@@ -1290,10 +1293,76 @@ function renderSites() {
   const sites = TR.biomethane.filter(s => dansTerritoire(s.c)).sort((a, b) => ancrageSite(b).fort - ancrageSite(a).fort || b.mwh - a.mwh);
   const forts = sites.filter(s => ancrageSite(s).fort).length, mx = d3.max(sites, s => s.mwh), liste = document.getElementById("sitesListe");
   document.getElementById("sitesNote").textContent = sites.length
-    ? `${terr().nom} · ${forts} sites sur ${sites.length} injectent plus que leur commune ne consomme, ou se trouvent dans une commune sans consommation publiée. Le réseau doit alors évacuer ce gaz ailleurs, ce qui rend son retrait plus difficile. Cliquer sur un site pour le situer sur la carte.`
-    : `${terr().nom} · Aucun site d'injection de biométhane sur ce territoire.`;
-  liste.innerHTML = sites.map((s, i) => `<li><button data-c="${s.c}"><span class="i">${i + 1}</span><span>${s.nom}<small>${META[s.c][0]} · depuis ${s.date} · ${ancrageSite(s).texte}</small></span><span class="bar" style="width:${Math.max(4, s.mwh / mx * 100)}%;background:var(--biomethane)"></span><span class="v">${gwh(s.mwh)}</span></button></li>`).join("");
-  liste.querySelectorAll("button").forEach(b => b.onclick = () => { select(b.dataset.c, true); document.getElementById("mapbox").scrollIntoView({ behavior: "smooth", block: "center" }); });
+    ? `${terr().nom}. ${forts} sites sur ${sites.length} injectent plus que leur commune ne consomme, ou se trouvent dans une commune sans consommation publiée. Le réseau y reste nécessaire pour évacuer le gaz.`
+    : `${terr().nom}. Aucun site d'injection de biométhane sur ce territoire.`;
+  liste.innerHTML = sites.map((s, i) => `<li><button data-c="${s.c}"><span class="i">${i + 1}</span><span>${s.nom}<small>${META[s.c][0]}, depuis ${s.date}, ${ancrageSite(s).texte}</small></span><span class="bar" style="width:${Math.max(4, s.mwh / mx * 100)}%;background:var(--biomethane)"></span><span class="v">${gwh(s.mwh)}</span></button></li>`).join("");
+  liste.querySelectorAll("button").forEach(b => b.onclick = () => { select(b.dataset.c, true); montrerCarte(); });
+}
+
+const montrerCarte = () => document.getElementById("main").scrollIntoView({ behavior: duree() ? "smooth" : "auto", block: "start" });
+
+/* ---------- plein écran ----------
+   La classe `plein` ne garde que la barre, le volet, la carte et la commune choisie. Le plein écran du navigateur
+   s'y ajoute quand il est autorisé ; sinon la carte occupe toute la fenêtre. */
+const ICONES = {
+  agrandir: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  reduire: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
+  volet: "M4 5h16v14H4zM10 5v14",
+};
+const icone = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONES[n]}"/></svg>`;
+const enPlein = () => document.body.classList.contains("plein");
+function majBoutonPlein() {
+  const b = document.getElementById("pleinEcran"), oui = enPlein();
+  b.title = oui ? "Quitter le plein écran (Échap)" : "Plein écran (F)";
+  b.innerHTML = `${icone(oui ? "reduire" : "agrandir")}<span>${oui ? "Quitter" : "Plein écran"}</span>`;
+}
+function pleinEcran(oui) {
+  document.body.classList.toggle("plein", oui);
+  majBoutonPlein(); hideTip();
+  try {
+    if (oui && !document.fullscreenElement) document.documentElement.requestFullscreen?.()?.catch(() => {});
+    else if (!oui && document.fullscreenElement) document.exitFullscreen();
+  } catch (e) { /* refusé par le navigateur : la carte garde toute la fenêtre */ }
+}
+function brancherPleinEcran() {
+  majBoutonPlein();
+  document.getElementById("pleinEcran").onclick = () => pleinEcran(!enPlein());
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && enPlein()) pleinEcran(false); });
+  // raccourcis : F plein écran, / recherche, Échap quitte le plein écran puis la commune
+  document.addEventListener("keydown", ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.defaultPrevented || document.getElementById("fiche").open) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName) && ev.target.type !== "checkbox") return;
+    if (ev.key === "f" || ev.key === "F") pleinEcran(!enPlein());
+    else if (ev.key === "/") { ev.preventDefault(); document.getElementById("search").focus(); }
+    else if (ev.key === "Escape") { if (enPlein()) pleinEcran(false); else if (state.sel) select(null); }
+  });
+}
+
+/* ---------- adresse de la page : elle garde la vue, pour la partager ou la retrouver ---------- */
+const DEFAUTS = { theme: "synthese", mode: "profil", terr: "alsace", echelle: "commune", sel: null };
+let urlPrete = false;
+function majURL() {
+  if (!urlPrete) return;
+  const p = new URLSearchParams();
+  for (const k of Object.keys(DEFAUTS)) if (state[k] && state[k] !== DEFAUTS[k] && !(k === "mode" && THEMES.find(t => t.id === state.theme).modes[0] === state.mode)) p.set(k === "sel" ? "commune" : k, state[k]);
+  try { history.replaceState(null, "", String(p) ? "#" + p : location.pathname + location.search); } catch (e) { /* page sans historique */ }
+}
+function lireURL() {
+  const p = new URLSearchParams(location.hash.slice(1)), th = THEMES.find(t => t.id === p.get("theme")), t = p.get("terr"), c = p.get("commune");
+  if (p.get("echelle") === "epci") state.echelle = "epci";
+  if (t && (Object.hasOwn(TERR_FIXES, t) || Object.hasOwn(EPCI, t))) choisirTerritoire(t);
+  if (th || state.echelle === "epci") choisirTheme(th?.id ?? DEFAUTS.theme, p.get("mode"));
+  if (c && Object.hasOwn(META, c)) select(c, true);
+  urlPrete = true; majURL();
+}
+// vue de départ : territoire, thème, couches et réglages
+function reinitialiser() {
+  Object.assign(state, { echelle: "commune", sect: "tot", year: 2025 });
+  document.getElementById("year").value = 2025; document.getElementById("yearOut").textContent = 2025;
+  CRITERES.forEach(k => k.actif = k.defaut); ciblage.ecarter = true;
+  Object.assign(antennes, { seuil: 20, reserves: false });
+  document.getElementById("ctlFiltre").dataset.mode = "";
+  select(null); choisirTheme(DEFAUTS.theme); choisirTerritoire(DEFAUTS.terr);
 }
 
 /* ---------- contrôles ---------- */
@@ -1328,16 +1397,16 @@ function brancherVolet() {
   const regler = ouvert => {
     main.classList.toggle("sans-volet", !ouvert);
     b.setAttribute("aria-expanded", ouvert);
-    b.textContent = ouvert ? "Masquer le volet" : "Thèmes et couches";
+    b.innerHTML = `${icone("volet")}<span>${ouvert ? "Masquer le volet" : "Thèmes et couches"}</span>`;
   };
   b.onclick = () => regler(main.classList.contains("sans-volet"));
-  document.getElementById("voirCarte").onclick = () => { regler(false); document.querySelector(".titre-carte").scrollIntoView(); };
+  document.getElementById("voirCarte").onclick = () => { regler(false); montrerCarte(); };
   etroit.addEventListener("change", e => regler(!e.matches));
   regler(!etroit.matches);
 }
-function choisirTheme(id) {
+function choisirTheme(id, mode) {
   const t = THEMES.find(x => x.id === id);
-  state.theme = id; state.mode = t.modes[0]; state.cat = null; state.filtre = false;
+  state.theme = id; state.mode = t.modes.includes(mode) ? mode : t.modes[0]; state.cat = null; state.filtre = false; nbLignes = NB_CLASSEMENT;
   // le thème actif se déplie : ses indicateurs et leurs réglages viennent se loger dessous
   document.querySelectorAll(".theme").forEach(d => {
     const actif = d.dataset.themeId === id;
@@ -1350,6 +1419,7 @@ function choisirTheme(id) {
   const seg = document.getElementById("segMode");
   seg.innerHTML = t.modes.map(m => `<button data-v="${m}" aria-pressed="${m === state.mode}">${INDICATEURS[m].label}</button>`).join("");
   brancherSeg("segMode", "mode", () => { state.filtre = false; state.cat = null; });
+  majSegments();
   if (t.modes[0] !== "antennes") state.antenne = null;
   recolor();
   if (state.sel) rendrePanneau();   // le panneau d'une commune dépend du thème
@@ -1357,24 +1427,60 @@ function choisirTheme(id) {
 function brancherSeg(id, key, after) {
   document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
     document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute("aria-pressed", x === b));
-    state[key] = b.dataset.v; after?.(); recolor();
+    state[key] = b.dataset.v; nbLignes = NB_CLASSEMENT; after?.(); recolor();
   });
 }
-// liste de recherche limitée au territoire choisi
-let communeParNom = {};
-function remplirRecherche() {
-  const dl = document.getElementById("communesList");
-  dl.replaceChildren(); communeParNom = {};
-  communesTerritoire().sort((a, b) => META[a][0].localeCompare(META[b][0], "fr")).forEach(c => {
-    communeParNom[META[c][0].toLowerCase()] = c; dl.append(new Option(META[c][0]));
+const majSegments = () => { for (const [id, k] of [["segEchelle", "echelle"], ["segSect", "sect"]]) document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state[k])); };
+/* recherche : communes et EPCI, sans tenir compte des accents ni des tirets */
+const normaliser = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[-'’]/g, " ").trim();
+function brancherRecherche() {
+  const champ = document.getElementById("search"), liste = document.getElementById("suggestions");
+  const entrees = [...Object.keys(META).map(c => ({ id: c, nom: META[c][0], info: EPCI[EPCI_DE[c]]?.nom ?? "" })),
+    ...Object.entries(EPCI).map(([id, e]) => ({ id, nom: e.nom, info: "EPCI", epci: true }))].map(x => ({ ...x, cle: normaliser(x.nom) }));
+  let trouves = [], actif = 0;
+  const creer = (balise, texte, props = {}) => Object.assign(document.createElement(balise), { textContent: texte, ...props });
+  const fermer = () => { liste.hidden = true; champ.setAttribute("aria-expanded", false); champ.removeAttribute("aria-activedescendant"); };
+  const marquer = () => trouves.forEach((x, i) => {
+    liste.children[i].setAttribute("aria-selected", i === actif);
+    if (i === actif) champ.setAttribute("aria-activedescendant", "sugg-" + i);
   });
+  const choisir = x => {
+    champ.value = ""; fermer(); champ.blur();
+    if (x.epci) { choisirTerritoire(x.id); return; }
+    if (!dansTerritoire(x.id)) choisirTerritoire("alsace");
+    select(x.id, true);
+  };
+  const chercher = () => {
+    const q = normaliser(champ.value);
+    if (!q) { fermer(); return; }
+    // d'abord les noms qui commencent par la saisie, puis ceux dont un mot commence ainsi, puis les autres
+    const rang = x => x.cle.startsWith(q) ? 0 : x.cle.includes(" " + q) ? 1 : x.cle.includes(q) ? 2 : 3;
+    trouves = entrees.map(x => [rang(x), x]).filter(([r]) => r < 3).sort((a, b) => a[0] - b[0] || a[1].nom.localeCompare(b[1].nom, "fr")).slice(0, 8).map(x => x[1]);
+    actif = 0;
+    liste.replaceChildren(...trouves.map((x, i) => {
+      const li = creer("li", "", { id: "sugg-" + i });
+      li.setAttribute("role", "option");
+      li.append(creer("b", x.nom), creer("small", x.info));
+      li.onpointerdown = ev => { ev.preventDefault(); choisir(x); };
+      return li;
+    }));
+    if (!trouves.length) liste.append(creer("li", "Aucun résultat", { className: "aucun" }));
+    liste.hidden = false; champ.setAttribute("aria-expanded", true); marquer();
+  };
+  champ.oninput = champ.onfocus = chercher;
+  champ.onblur = fermer;
+  champ.onkeydown = ev => {
+    if (ev.key === "Escape") { champ.value = ""; fermer(); champ.blur(); ev.preventDefault(); }
+    else if (liste.hidden || !trouves.length) return;
+    else if (ev.key === "Enter") choisir(trouves[actif]);
+    else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); actif = (actif + (ev.key === "ArrowDown" ? 1 : -1) + trouves.length) % trouves.length; marquer(); }
+  };
 }
 function choisirTerritoire(v) {
   state.terr = v;
   document.getElementById("territoire").value = v;
-  document.getElementById("search").value = "";
-  state.antenne = null;
-  remplirRecherche(); majContour(); renderHeader();
+  state.antenne = null; nbLignes = NB_CLASSEMENT;
+  majContour(); renderHeader();
   if (state.sel && !dansTerritoire(state.sel)) select(null);
   else if (state.sel) renderCommune(state.sel);
   else renderTerritoire();
@@ -1413,7 +1519,7 @@ function preparer(conso, tea, transition, electricite, epci, cre) {
     if (p) PROFIL[c] = p;
   }
 }
-const charger = f => fetch(f).then(r => { if (!r.ok) throw new Error(f + " : " + r.status); return r.json(); });
+const charger = f => fetch(f, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(f + " : " + r.status); return r.json(); });
 const reseaux = COUCHES.filter(l => l.fichier);
 Promise.all(["communes", "conso", "tea", "transition", "electricite", "epci", "cre", "antennes"].map(n => charger(`data/${n}.json`)).concat(reseaux.map(l => charger(l.fichier)))).then(([geo, conso, tea, transition, electricite, epci, cre, ant, ...lignes]) => {
   ANT = ant; ANT.parCommune = Object.fromEntries(d3.group(ant.antennes, a => a.c));
@@ -1427,13 +1533,20 @@ Promise.all(["communes", "conso", "tea", "transition", "electricite", "epci", "c
     ["rank", "sites", "methode"].forEach(v => document.getElementById("volet-" + v).hidden = v !== b.dataset.v);
   });
   document.getElementById("exporter").onclick = exporterCSV;
-  choisirTheme(state.theme); renderTerritoire(); remplirRecherche();
+  document.getElementById("rankPlus").onclick = () => { nbLignes += 30; renderRank(); };
+  document.getElementById("reinit").onclick = reinitialiser;
+  choisirTheme(state.theme); renderTerritoire(); brancherRecherche(); brancherPleinEcran();
+  document.getElementById("chargement").remove();
   setTimeout(() => document.body.classList.add("pret"), 100);
   const yr = document.getElementById("year");
   yr.oninput = () => { state.year = +yr.value; document.getElementById("yearOut").textContent = yr.value; recolor(); };
-  document.getElementById("search").onchange = e => { const c = communeParNom[e.target.value.trim().toLowerCase()]; if (c) select(c, true); };
   const redessiner = () => { recolor(); rendrePanneau(); if (document.getElementById("fiche").open) rendreFiche(); };
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redessiner);
   new MutationObserver(redessiner).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   new ResizeObserver(drawCouches).observe(document.getElementById("mapbox"));
-}).catch(err => { document.getElementById("lede").textContent = "Les données n'ont pas pu être chargées : " + err.message; });
+  lireURL();
+}).catch(err => { 
+  console.error(err);
+  const p = document.getElementById("chargement");
+  if (p) p.textContent = "Les données n'ont pas pu être chargées : " + err.message;
+ });

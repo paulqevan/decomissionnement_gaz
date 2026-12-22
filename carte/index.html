@@ -4,8 +4,8 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=7">
 <script>
   // mode jour par défaut ; le choix du lecteur est mémorisé dans son navigateur
   try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "light"; }
@@ -13,34 +13,33 @@
 </script>
 
 <div class="wrap">
-  <header>
-    <button class="themebtn" id="themeBtn" type="button"></button>
-    <div>
-      <div class="eyebrow" id="eyebrow">Alsace · gaz distribué 2019-2025</div>
-      <h1>La consommation recule, <em>mais le réseau reste</em>.</h1>
-      <p class="lede" id="lede">Chargement des données…</p>
-    </div>
-    <div class="kpis" id="kpis"></div>
-  </header>
-
-  <div class="barre" role="toolbar" aria-label="Zone affichée">
-    <div class="ligne">
+  <header class="barre">
+    <h1>Atlas du gaz en Alsace</h1>
+    <div class="outils">
       <button class="btn discret" id="basculeVolet" type="button" aria-controls="voletCarte" aria-expanded="true"></button>
       <label class="champ"><span class="lbl">Territoire</span><select id="territoire"></select></label>
-      <div class="ctl" id="ctlEchelle"><span class="lbl">Échelle</span>
-        <div class="seg" id="segEchelle">
-          <button data-v="commune" aria-pressed="true">Communes</button>
+      <div class="ctl" id="ctlEchelle"><span class="lbl">Afficher par</span>
+        <div class="seg" id="segEchelle" role="group" aria-label="Échelle">
+          <button data-v="commune" aria-pressed="true">Commune</button>
           <button data-v="epci" aria-pressed="false">EPCI</button>
         </div>
       </div>
-      <div class="ctl push"><input id="search" list="communesList" placeholder="Chercher une commune…" aria-label="Chercher une commune"><datalist id="communesList"></datalist></div>
     </div>
-  </div>
+    <div class="outils droite">
+      <div class="recherche">
+        <input id="search" type="search" placeholder="Chercher une commune" aria-label="Chercher une commune ou un EPCI" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggestions">
+        <ul id="suggestions" role="listbox" hidden></ul>
+      </div>
+      <button class="btn discret" id="pleinEcran" type="button" aria-pressed="false"></button>
+      <button class="icone" id="themeBtn" type="button"></button>
+    </div>
+  </header>
 
-  <div class="main" id="main">
+  <section class="kpis" id="kpis" aria-label="Chiffres du territoire"></section>
+
+  <main class="main" id="main">
     <nav class="volet-carte" id="voletCarte" aria-label="Thèmes et couches de la carte">
       <h2>Thèmes</h2>
-      <p class="note">Un thème à la fois : il colore les communes.</p>
       <div class="themes" id="segTheme"></div>
       <div class="options" id="options">
         <div class="choix" id="segMode" role="group" aria-label="Indicateur affiché"></div>
@@ -56,13 +55,12 @@
         <div class="ctl" id="ctlFiltre" hidden></div>
       </div>
       <h2>Couches</h2>
-      <p class="note">À superposer librement. Chaque thème coche les plus utiles.</p>
       <div class="couches" id="listeCalques"></div>
+      <button class="btn discret" id="reinit" type="button">Réinitialiser la carte</button>
       <button class="btn" id="voirCarte" type="button">Voir la carte</button>
     </nav>
     <div class="mapcol">
       <div class="titre-carte">
-        <div class="eyebrow" id="filAriane"></div>
         <h2 id="titreCarte"></h2>
         <p class="lecture" id="lecture"></p>
       </div>
@@ -70,58 +68,55 @@
         <svg id="map" role="img" aria-label="Carte des communes"></svg>
         <canvas id="netCanvas"></canvas>
         <svg id="mapTop" aria-hidden="true"></svg>
-        <div class="zoombtns"><button id="zin" aria-label="Zoomer">+</button><button id="zout" aria-label="Dézoomer">−</button><button id="zreset" aria-label="Vue d'ensemble">⤢</button></div>
+        <div class="zoombtns">
+          <button id="zin" type="button" title="Zoomer" aria-label="Zoomer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button id="zout" type="button" title="Dézoomer" aria-label="Dézoomer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button id="zreset" type="button" title="Recentrer sur le territoire" aria-label="Recentrer sur le territoire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8"/></svg></button>
+        </div>
+        <p class="chargement" id="chargement" role="status">Chargement des données</p>
         <div class="tip" id="tip" hidden></div>
       </div>
       <div class="legend" id="legend"></div>
     </div>
     <aside class="panel tip-host" id="panel" aria-live="polite"></aside>
-  </div>
+  </main>
 
   <section class="below">
-    <div class="onglets petits" id="segBas" aria-label="Détails">
+    <div class="onglets" id="segBas" aria-label="Détails">
       <button data-v="rank" aria-pressed="true">Classement</button>
       <button data-v="sites" aria-pressed="false">Sites de biométhane</button>
-      <button data-v="methode" aria-pressed="false">Méthode et limites</button>
+      <button data-v="methode" aria-pressed="false">Méthode et sources</button>
     </div>
 
     <div class="volet" id="volet-rank">
-      <div class="rank-tete"><h2 id="rankTitre"></h2><button class="btn discret" id="exporter" type="button">Exporter la liste complète (CSV)</button></div>
+      <div class="rank-tete"><h2 id="rankTitre"></h2><button class="btn discret" id="exporter" type="button">Exporter en CSV</button></div>
       <p class="note" id="rankNote"></p>
       <ol class="rank" id="rank"></ol>
       <p class="vide" id="rankVide" hidden></p>
+      <button class="btn discret plus" id="rankPlus" type="button" hidden>Afficher plus</button>
     </div>
 
     <div class="volet" id="volet-sites" hidden>
-      <h2>Les points d'injection qui ancrent le réseau</h2>
+      <h2>Sites de biométhane</h2>
       <p class="note" id="sitesNote"></p>
       <ol class="rank" id="sitesListe"></ol>
     </div>
 
     <div class="volet method" id="volet-methode" hidden>
-      <h2>Méthode et limites</h2>
-      <ul>
-        <li><b>Profils</b> : chaque commune au gaz reçoit un seul profil, le premier qui s'applique dans cet ordre. <em>Réseau ancré</em> : site de biométhane ou de rebours (quel que soit son volume, comme le retient la CRE), industrie au gaz non substituable, site raccordé au transport ou réseau de chaleur produisant au moins 50 % de sa chaleur au gaz. <em>Ménages à accompagner</em> : revenu médian sous 23 000 €. <em>Substitution possible</em> : réseau de chaleur utilisable, zone prioritaire ou projet. <em>Réseau peu sollicité</em> : moins de 0,5 MWh par mètre (tous gestionnaires publiés, sinon GRDF) et gaz en recul d'au moins 15 %. <em>À suivre</em> : les autres. Ces profils sont une aide à la lecture, proposée ici : ni un critère réglementaire, ni une décision de fermeture.</li>
-        <li><b>Critères de la CRE</b> : la grille suit l'annexe « Analyses locales » du rapport 2026 de la CRE sur l'avenir des infrastructures gazières. <em>Usages durables</em> : site de biométhane en service ou rebours ; industrie de la chimie, du verre et des minéraux non métalliques ou de la métallurgie (NAF 20, 23, 24) consommant au moins 1 GWh par an sur la distribution en moyenne 2023-2025, ou un volume couvert par le secret ; réseau de chaleur dont le mix comprend du gaz, même en appoint. Les projets de biométhane ne sont publiés qu'à l'échelle des zonages de raccordement et de l'EPCI : ils sont affichés, pas comptés. Les établissements industriels (SIRENE, 20 salariés et plus) situent les sites, mais leur consommation de gaz n'est pas publiée.</li>
-        <li><b>Grille de ciblage</b> : une commune au gaz avec un usage durable ou un site raccordé au transport est écartée (case à décocher). Les autres reçoivent un point par critère favorable coché : réseau peu utilisé (moins de 0,5 MWh par mètre), gaz en recul d'au moins 15 %, réseau de chaleur possible, au moins 60 % de maisons parmi les logements au gaz, moins de 200 points de livraison, revenu médian d'au moins 23 000 €, niveau 4 à 7 de la grille de densité. Les seuils sont des repères, à ajuster en haut de app.js. La liste complète s'exporte en CSV depuis le classement.</li>
-        <li><b>Antennes</b> : portions du réseau reliées au reste par une seule conduite, calculées sur les tracés de GRDF, R-GDS et Vialis, selon le cadrage de court terme présenté par le SGPE et la DGEC en novembre 2026 (méthode AMORCE). Elles font de 500 m à 5 km, restent dans une seule commune et n'alimentent aucun site de biométhane, station GNV ou industrie chimique, verrière ou métallurgique localisé. Le sens d'alimentation n'est pas publié : l'amont est supposé être la plus grande partie bouclée du réseau. Le repère de 20 m de réseau par adresse est proposé ici, sans valeur réglementaire. Les adresses (Base adresse nationale) sont celles à moins de 40 m de la conduite : un maximum, pas un nombre de clients. Une antenne est « à vérifier » si elle passe près du transport ou d'un réseau de chaleur au gaz, si elle porte déjà au moins 0,5 MWh par mètre de consommations publiées à l'adresse, ou si un usage à conserver de la commune n'a pas pu être situé. Le matériau, l'âge, les renouvellements prévus et les clients réels sont à demander au gestionnaire : sans eux, aucune conclusion économique n'est possible.</li>
-        <li><b>Logements</b> : fichier détail du recensement 2022 de l'INSEE (résidences principales, pondérées). Ce sont des estimations par sondage, fragiles dans les petites communes ; les indicateurs ne s'affichent qu'au-delà de quelques dizaines de logements. Une maison au gaz a une chaudière individuelle ; un appartement est classé en chauffage collectif ou en chaudière individuelle.</li>
-        <li><b>Densité INSEE</b> : grille communale de densité à 7 niveaux, géographie 2024, la segmentation utilisée par la CRE.</li>
-        <li><b>Gaz et électricité</b> : l'évolution compare la consommation résidentielle des deux énergies, hors réseau de transport. Un report est signalé quand le gaz des logements recule d'au moins 5 % et que leur électricité progresse d'au moins 1 %. C'est un indice, pas une preuve : l'électricité varie aussi avec les équipements, la population et le climat, et une pompe à chaleur consomme environ trois fois moins d'énergie que la chaudière qu'elle remplace, si bien qu'un report réel peut rester discret. Les années où le nombre de sites d'un gestionnaire saute d'une année à l'autre sont écartées (Primeo en 2025, une partie des communes de Strasbourg Électricité Réseaux et de Vialis en 2019).</li>
-        <li><b>Échelle EPCI</b> : les évolutions de gaz sont à périmètre constant, et celles d'un secteur écartent les communes dont la répartition par secteur est incertaine ; le revenu est une moyenne des médianes communales pondérée par le nombre de ménages. Sur le territoire de TEA, un EPCI partiellement membre est affiché avec les valeurs de l'EPCI entier.</li>
-        <li><b>Territoire de TEA</b> : les 390 communes de la liste Communes_TEA_INSEE (membres directs ou via leur EPCI). Les chiffres d'ensemble sont calculés à périmètre constant, comme ceux de l'Alsace.</li>
-        <li><b>Biométhane</b> : la comparaison entre le gaz injecté et la consommation de la commune est une lecture proposée ici. Un site qui injecte plus que sa commune ne consomme a besoin du réseau pour évacuer son gaz. Une commune sans consommation publiée peut aussi relever du secret statistique.</li>
-        <li><b>Réseaux de chaleur</b> : sont comptés comme solution de remplacement les réseaux produisant moins de 50 % de leur chaleur au gaz et desservant au moins 3 clients, ainsi que les zones de développement prioritaire et les projets. Le gaz affiché est un maximum : tous les bâtiments ne sont pas raccordables, et la présence d'un réseau ne dit rien de sa capacité disponible.</li>
-        <li><b>Revenus</b> : revenu médian disponible par unité de consommation en 2021. Le seuil de 23 000 € correspond à peu près aux 10 % de communes alsaciennes les plus modestes ; c'est un repère, pas un critère d'éligibilité. Une médiane communale masque les écarts entre quartiers.</li>
-        <li><b>Évolution</b> : moyenne 2023-2025 comparée à la moyenne 2019-2021, ce qui lisse les écarts de météo d'une année sur l'autre. Seuls les gestionnaires présents sur les deux périodes sont comparés, pour ne pas confondre une donnée manquante avec une baisse.</li>
-        <li><b>Climat</b> : les volumes ne sont pas corrigés de la météo. Les degrés-jours baissent d'environ 6 % entre les deux périodes : une partie de la baisse du résidentiel tient au climat.</li>
-        <li><b>Corrections</b> : les volumes 2023 et 2024 de Caléo (secteur de Guebwiller) sont publiés en GWh au lieu de MWh ; ils ont été multipliés par 1 000. Une évolution n'est calculée que si au moins deux années sont renseignées sur chaque période. Lorsqu'une part importante des volumes n'est rattachée à aucun secteur (Gaz de Barr notamment), seule l'évolution tous secteurs est affichée.</li>
-        <li><b>Distribution seulement</b> : les gros sites industriels raccordés directement au réseau de transport (Natran, environ 9 TWh par an, surtout à Chalampé et Ottmarsheim) sont exclus des totaux et signalés commune par commune.</li>
-        <li><b>Données incomplètes</b> : certains gestionnaires manquent certaines années (Trois Frontières en 2019, par exemple) et quelques volumes ne sont pas rattachés à un secteur. Les chiffres d'ensemble sont calculés à périmètre constant (gestionnaires présents les 7 années).</li>
-        <li><b>Réseau</b> : les tracés de GRDF, R-GDS et Vialis viennent de l'Agence ORE (le niveau de pression n'est publié que par Vialis). Ceux de Gaz de Barr, Caléo et Trois Frontières ne sont pas publiés : leurs communes n'ont pas de densité « tous gestionnaires ». Les indicateurs « tous gestionnaires » portent sur la dernière année ; ceux de GRDF seul gardent la série 2019-2025. La distinction entre réseau de structure et réseau de desserte, décisive pour la CRE, n'est pas publiée. Le réseau de transport NaTran est tracé à 250 m près.</li>
-        <li><b>Densité et réseau par client</b> : la longueur du réseau est celle du tracé actuel (aucun historique n'est publié) ; elle est appliquée à toutes les années, si bien que leur évolution ne reflète que celle des consommations et du nombre de clients. Lorsque le secret statistique masque une partie des données d'une commune, la densité est sous-estimée et le réseau par client surestimé : l'infobulle le signale.</li>
-      </ul>
-      <p class="note">Sources : Agence ORE, consommation annuelle de gaz et d'électricité par commune ; GRDF, cartographie du réseau en service ; IGN/INSEE, contours des communes ; TEA, liste des communes membres ; capacité et quantité d'injection de biométhane ; France Chaleur Urbaine, réseaux de chaleur (octobre 2026) ; revenu des Français à la commune (2021) ; Agence ORE, infrastructures de réseau de gaz ; NaTran via ODRÉ, tracé du réseau de transport, sites de rebours, projets de biométhane par EPCI ; ODRÉ, zonages de raccordement du biométhane ; GRDF, sites d'injection ; INSEE, recensement 2022 (fichier détail des logements) et grille communale de densité 2024 ; base SIRENE (API Recherche d'entreprises) ; Base adresse nationale ; SDES, consommations de gaz à l'adresse (2025) ; ODRÉ, stations GNV ; Éducation nationale, annuaire ; FINESS, EHPAD ; SGPE et DGEC, « Méthodologie #1 » et guide de sortie du gaz (novembre 2026) ; CRE, « Avenir des infrastructures gazières à 2050 », annexe « Analyses locales » (juillet 2026).</p>
+      <h2>Méthode et sources</h2>
+      <p class="note">Les seuils sont des repères de lecture proposés ici, sans valeur réglementaire. Aucune fermeture de réseau n'est décidée.</p>
+      <details><summary>Profils des communes</summary><p>Chaque commune au gaz reçoit le premier profil qui s'applique, dans cet ordre.</p><ul><li><b>Réseau ancré</b> : site de biométhane ou de rebours, industrie au gaz non substituable, site raccordé au transport, ou réseau de chaleur produit à 50 % au moins avec du gaz.</li><li><b>Ménages à accompagner</b> : revenu médian inférieur à 23 000 €.</li><li><b>Substitution possible</b> : réseau de chaleur utilisable, zone prioritaire ou projet.</li><li><b>Réseau peu sollicité</b> : moins de 0,5 MWh par mètre et gaz en recul d'au moins 15 %.</li><li><b>À suivre</b> : les autres communes.</li></ul></details>
+      <details><summary>Usages durables (CRE)</summary><p>Critères de l'annexe « Analyses locales » du rapport 2026 de la CRE :</p><ul><li>site de biométhane en service ou site de rebours ;</li><li>industrie chimique, verrière ou métallurgique (NAF 20, 23, 24) d'au moins 1 GWh par an en moyenne 2023-2025, ou de volume couvert par le secret ;</li><li>réseau de chaleur qui utilise du gaz, même en appoint.</li></ul><p>Les projets de biométhane ne sont publiés que par zonage ou par EPCI : ils sont affichés sans être comptés. La consommation des établissements industriels n'est pas publiée.</p></details>
+      <details><summary>Grille de ciblage</summary><p>Les communes avec un usage durable ou un site raccordé au transport sont écartées (option modifiable). Les autres reçoivent un point par critère coché :</p><ul><li>réseau peu utilisé, moins de 0,5 MWh par mètre ;</li><li>gaz en recul d'au moins 15 % ;</li><li>réseau de chaleur possible ;</li><li>au moins 60 % de maisons parmi les logements au gaz ;</li><li>moins de 200 points de livraison ;</li><li>revenu médian d'au moins 23 000 € ;</li><li>niveau 4 à 7 de la grille de densité de l'INSEE.</li></ul></details>
+      <details><summary>Antennes</summary><p>Portions reliées au reste du réseau par une seule conduite, de 500 m à 5 km, dans une seule commune et sans site de biométhane, station GNV ou industrie non substituable localisé. Le calcul suit le cadrage de court terme du SGPE et de la DGEC (novembre 2026, méthode AMORCE) sur les tracés de GRDF, R-GDS et Vialis.</p><ul><li>Le sens d'alimentation n'est pas publié : l'amont est supposé être la plus grande partie bouclée du réseau.</li><li>Le repère de 20 m de réseau par adresse est proposé ici.</li><li>Les adresses sont celles à moins de 40 m de la conduite : un maximum, et non un nombre de clients.</li><li>Une antenne est à vérifier si elle passe près du transport ou d'un réseau de chaleur au gaz, si elle porte au moins 0,5 MWh par mètre de consommations publiées à l'adresse, si elle n'a presque aucune adresse, si la suite du réseau n'est pas publiée, ou si un usage à conserver de la commune n'a pas pu être situé.</li></ul><p>Le matériau, l'âge, les renouvellements prévus et les clients réels sont à demander au gestionnaire. Sans eux, aucune conclusion économique n'est possible.</p></details>
+      <details><summary>Évolution des consommations</summary><p>Moyenne 2023-2025 comparée à la moyenne 2019-2021, avec au moins deux années renseignées par période et les seuls gestionnaires présents sur les deux.</p><ul><li>Les volumes ne sont pas corrigés du climat. Les degrés-jours baissent d'environ 6 % entre les deux périodes : une partie du recul résidentiel vient de la météo.</li><li>Les gros sites raccordés au réseau de transport (environ 9 TWh par an, surtout à Chalampé et Ottmarsheim) sont exclus des totaux et signalés par commune.</li><li>Les volumes 2023 et 2024 de Caléo, publiés en GWh au lieu de MWh, ont été multipliés par 1 000.</li><li>Si une part importante des volumes n'est rattachée à aucun secteur (Gaz de Barr notamment), seule l'évolution d'ensemble est affichée.</li><li>Certaines années manquent pour certains gestionnaires (Trois Frontières en 2019). Les chiffres d'ensemble ne retiennent que les gestionnaires présents les sept années.</li></ul></details>
+      <details><summary>Report vers l'électricité</summary><p>Un report est signalé quand le gaz des logements recule d'au moins 5 % et que leur électricité progresse d'au moins 1 %. C'est un indice à confirmer : l'électricité dépend aussi des équipements, de la population et du climat, et une pompe à chaleur consomme environ trois fois moins d'énergie que la chaudière remplacée.</p><p>Les années où le nombre de sites d'un gestionnaire change brusquement sont écartées (Primeo en 2025, une partie de Strasbourg Électricité Réseaux et de Vialis en 2019).</p></details>
+      <details><summary>Réseau, densité et réseau par client</summary><p>Les tracés de GRDF, R-GDS et Vialis viennent de l'Agence ORE. Ceux de Gaz de Barr, Caléo et Trois Frontières ne sont pas publiés.</p><ul><li>Les indicateurs « tous gestionnaires » portent sur la dernière année. Ceux de GRDF seul couvrent 2019 à 2025.</li><li>La longueur actuelle du réseau est appliquée à toutes les années, faute d'historique.</li><li>Quand le secret statistique masque une partie des données, la densité est sous-estimée et le réseau par client surestimé. L'infobulle le signale.</li><li>La distinction entre réseau de structure et de desserte n'est pas publiée. Le niveau de pression ne l'est que par Vialis.</li><li>Le réseau de transport NaTran est tracé à 250 m près.</li></ul></details>
+      <details><summary>Réseaux de chaleur</summary><p>Sont retenus comme alternative les réseaux produits à moins de 50 % avec du gaz et desservant au moins 3 clients, les zones de développement prioritaire et les projets. Le gaz affiché est un maximum : tous les bâtiments ne sont pas raccordables et la capacité disponible n'est pas connue.</p></details>
+      <details><summary>Biométhane</summary><p>Un site qui injecte plus que sa commune ne consomme a besoin du réseau pour évacuer son gaz. Une commune sans consommation publiée peut aussi relever du secret statistique.</p></details>
+      <details><summary>Logements, revenus et densité</summary><ul><li><b>Logements</b> : recensement INSEE 2022, résidences principales. Ces estimations sont fragiles dans les petites communes. Une maison au gaz est comptée avec une chaudière individuelle.</li><li><b>Revenus</b> : revenu médian disponible par unité de consommation en 2021. Le repère de 23 000 € correspond à peu près aux 10 % de communes les plus modestes d'Alsace. Une médiane masque les écarts entre quartiers.</li><li><b>Densité</b> : grille communale de l'INSEE à 7 niveaux, géographie 2024, utilisée par la CRE.</li></ul></details>
+      <details><summary>Territoires et EPCI</summary><ul><li><b>TEA</b> : les 390 communes de la liste Communes_TEA_INSEE, membres directs ou par leur EPCI.</li><li><b>EPCI</b> : les évolutions sont à périmètre constant et celles d'un secteur écartent les communes à répartition incertaine. Le revenu est la moyenne des médianes communales, pondérée par le nombre de ménages. Un EPCI partiellement membre de TEA est affiché avec ses valeurs entières.</li></ul></details>
+      <details><summary>Sources</summary><ul><li><b>Gaz et électricité</b> : Agence ORE (consommations par commune, infrastructures de gaz), SDES (gaz à l'adresse, 2025), GRDF (réseau, sites d'injection).</li><li><b>Transport et biométhane</b> : NaTran et ODRÉ (tracé, rebours, projets par EPCI, zonages, injection, stations GNV).</li><li><b>Chaleur</b> : France Chaleur Urbaine (octobre 2026).</li><li><b>Population et territoire</b> : INSEE (recensement 2022, grille de densité 2024, revenus 2021), IGN (contours), Base adresse nationale, TEA (communes membres).</li><li><b>Établissements</b> : SIRENE (API Recherche d'entreprises), Éducation nationale (annuaire), FINESS (EHPAD).</li><li><b>Méthode</b> : CRE, « Avenir des infrastructures gazières à 2050 », annexe « Analyses locales » (juillet 2026) ; SGPE et DGEC, « Méthodologie #1 » et guide de sortie du gaz (novembre 2026).</li></ul></details>
     </div>
   </section>
 </div>
@@ -129,4 +124,4 @@
 <dialog id="fiche" class="tip-host" aria-label="Fiche détaillée"></dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=7"></script>
